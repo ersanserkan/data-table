@@ -1,6 +1,6 @@
 <?php
 
-namespace SerkanErsan\DataTable;
+namespace ErsanSerkan\DataTable;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;

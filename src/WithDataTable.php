@@ -1,7 +1,8 @@
 <?php
 
-namespace SerkanErsan\DataTable;
+namespace ErsanSerkan\DataTable;
 
+use ErsanSerkan\DataTable\Models\DataTableView;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -12,7 +13,6 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\WithPagination;
-use SerkanErsan\DataTable\Models\DataTableView;
 
 /**
  * Gives a Livewire component the state and actions of `<x-data-table>`:

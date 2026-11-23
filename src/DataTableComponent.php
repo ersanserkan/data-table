@@ -1,12 +1,12 @@
 <?php
 
-namespace SerkanErsan\DataTable;
+namespace ErsanSerkan\DataTable;
 
+use ErsanSerkan\DataTable\Models\DataTableView;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Livewire\Component;
-use SerkanErsan\DataTable\Models\DataTableView;
 
 /**
  * Base class for pages built around `<x-data-table>`. Extend it and describe the

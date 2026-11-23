@@ -1,5 +1,5 @@
 {
-    "name": "serkanersan/data-table",
+    "name": "ersanserkan/data-table",
     "description": "A reusable Livewire data table with search, filters, sorting, column management, saved views and bulk actions, built with Flux.",
     "type": "library",
     "license": "MIT",
@@ -13,13 +13,13 @@
     },
     "autoload": {
         "psr-4": {
-            "SerkanErsan\\DataTable\\": "src/"
+            "ErsanSerkan\\DataTable\\": "src/"
         }
     },
     "extra": {
         "laravel": {
             "providers": [
-                "SerkanErsan\\DataTable\\DataTableServiceProvider"
+                "ErsanSerkan\\DataTable\\DataTableServiceProvider"
             ]
         }
     },

@@ -1,6 +1,6 @@
 <?php
 
-namespace SerkanErsan\DataTable\Models;
+namespace ErsanSerkan\DataTable\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
