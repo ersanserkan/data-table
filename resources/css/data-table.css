@@ -1,0 +1,8 @@
+/* Import this file from your app's Tailwind stylesheet, after `@import 'tailwindcss'`. */
+
+/* Lets Tailwind see the classes used by the package's views. */
+@source '../views';
+
+[x-cloak] {
+    display: none !important;
+}

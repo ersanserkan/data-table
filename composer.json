@@ -1,0 +1,28 @@
+{
+    "name": "serkanersan/data-table",
+    "description": "A reusable Livewire data table with search, filters, sorting, column management, saved views and bulk actions, built with Flux.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.3",
+        "illuminate/database": "^12.0|^13.0",
+        "illuminate/support": "^12.0|^13.0",
+        "livewire/flux": "^2.13",
+        "livewire/flux-pro": "^2.22",
+        "livewire/livewire": "^4.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "SerkanErsan\\DataTable\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "SerkanErsan\\DataTable\\DataTableServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
