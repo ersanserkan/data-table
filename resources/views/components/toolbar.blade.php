@@ -33,13 +33,14 @@
 {{-- Views, search, filters, sort and columns, save --}}
 <div
     x-data="dataTableFilterBar"
+    class="mb-2 rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900"
     x-on:scroll.window.capture="place()"
     x-on:resize.window="place()"
     x-on:click="if (! $event.target.closest('[data-filter-panel], [data-filter-trigger]')) close()"
     x-on:click.outside="close()"
     x-on:keydown.escape="close()"
 >
-<div class="flex items-center gap-1 border-b border-zinc-200 p-1.5 dark:border-zinc-700">
+<div class="flex items-center gap-1 p-1.5">
     <flux:dropdown>
             <flux:button icon:variant="outline" size="sm" variant="ghost" icon:trailing="chevron-up-down" aria-label="{{ __('Views') }}">
                 <span class="max-w-32 truncate">{{ $currentViewLabel }}</span>
@@ -264,7 +265,7 @@
 
 {{-- Applied filters: property, operator, values, remove --}}
 @if ($appliedFilters !== [])
-    <div class="flex flex-wrap items-center gap-1.5 border-b border-zinc-200 bg-zinc-50 px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-800/50">
+    <div class="flex flex-wrap items-center gap-1.5 rounded-b-xl border-t border-zinc-200 bg-zinc-50 px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-800/50">
         @foreach ($appliedFilters as $filterKey => $filter)
             @php($definition = $filterDefinitions[$filterKey])
             @php($hasManyValues = count($filter['values']) > 1)

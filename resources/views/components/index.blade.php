@@ -24,8 +24,8 @@
         'red' => 'bg-red-200/80 text-red-950 dark:bg-red-400/20 dark:text-red-300',
         'violet' => 'bg-violet-200/80 text-violet-950 dark:bg-violet-400/20 dark:text-violet-300',
     ];
-    $headerCell = 'sticky top-0 border-b border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium whitespace-nowrap text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400';
-    $bodyCell = 'border-b border-zinc-100 px-3 py-1 whitespace-nowrap dark:border-zinc-800';
+    $headerCell = 'sticky top-0 bg-zinc-100 px-3 py-2 text-xs font-medium whitespace-nowrap text-zinc-600 first:rounded-s-lg last:rounded-e-lg dark:bg-zinc-900 dark:text-zinc-400';
+    $bodyCell = 'border-b border-zinc-100 px-3 py-1 whitespace-nowrap dark:border-zinc-700/60';
     $sortButton = 'group/sort inline-flex cursor-pointer items-center gap-1 rounded outline-offset-2 outline-sky-600 hover:text-zinc-900 focus-visible:outline-2 dark:hover:text-zinc-100';
 @endphp
 
@@ -33,15 +33,19 @@
     x-data="dataTable"
     data-page-keys="{{ json_encode($pageKeys) }}"
     data-total="{{ $records->total() }}"
-    {{ $attributes->class('relative isolate flex max-h-[calc(100dvh-7.75rem)] flex-col rounded-xl border border-zinc-200 bg-white text-[13px] text-zinc-900 shadow-xs dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100') }}
+    {{ $attributes->class('relative isolate text-[13px] text-zinc-900 dark:text-zinc-100') }}
 >
     <div wire:loading.delay class="absolute inset-x-3 top-0 z-40 h-0.5 animate-pulse rounded-full bg-sky-500"></div>
 
     <x-data-table.toolbar :$livewire :$table />
 
-    {{-- The card has a fixed maximum height, so the rows give way when the filter row appears and the page never grows a scrollbar. --}}
-    <div class="min-h-40 flex-1 overflow-auto">
-        <table class="w-full min-w-max border-separate border-spacing-0">
+    {{--
+        The page scrolls, not the table, and the column headers stick to the top of the window.
+        A scrolling wrapper would trap the sticky header, so the table only scrolls sideways
+        on small screens, where it cannot fit.
+    --}}
+    <div class="overflow-x-auto lg:overflow-visible">
+        <table class="w-full min-w-max border-separate border-spacing-0 [&_tbody_tr:last-child_td]:border-b-0">
             <thead>
                 <tr>
                     <th class="{{ $headerCell }} left-0 z-30 w-10 !pe-1 text-left">
@@ -55,7 +59,7 @@
                         </div>
 
                         {{-- Bulk actions bar, overlays the column headers while rows are selected --}}
-                        <div x-show="count > 0" x-cloak class="absolute inset-y-0 left-10 flex w-max items-center gap-1.5 bg-zinc-50 pe-4 dark:bg-zinc-800">
+                        <div x-show="count > 0" x-cloak class="absolute inset-y-0 left-10 flex w-max items-center gap-1.5 bg-zinc-100 pe-4 dark:bg-zinc-900">
                             <flux:dropdown>
                                 <flux:button icon:variant="outline" variant="ghost" size="xs" icon:trailing="chevron-down">
                                     <span
@@ -168,7 +172,7 @@
                     <th class="{{ $headerCell }} right-0 z-30 w-10">
                         <span class="sr-only">{{ __('Actions') }}</span>
 
-                        <div x-show="count > 0" x-cloak class="absolute inset-y-0 right-3 flex w-max items-center bg-zinc-50 ps-3 dark:bg-zinc-800">
+                        <div x-show="count > 0" x-cloak class="absolute inset-y-0 right-3 flex w-max items-center bg-zinc-100 ps-3 dark:bg-zinc-900">
                             <flux:switch wire:model.live="showOnlySelected" :label="__('Show all selected')" align="left" />
                         </div>
                     </th>
@@ -182,7 +186,7 @@
 
                     <tr
                         wire:key="record-{{ $recordKey }}"
-                        class="group bg-white hover:bg-zinc-50 has-[td:first-child_[data-checked]]:bg-zinc-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:has-[td:first-child_[data-checked]]:bg-zinc-800"
+                        class="group bg-white hover:bg-zinc-50 has-[td:first-child_[data-checked]]:bg-zinc-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:has-[td:first-child_[data-checked]]:bg-zinc-700"
                     >
                         <td class="{{ $bodyCell }} sticky left-0 z-[5] w-10 bg-inherit !pe-1">
                             <div class="flex items-center">
@@ -272,13 +276,18 @@
         </table>
     </div>
 
-    <div class="flex items-center justify-between gap-3 border-t border-zinc-200 px-3 py-2 dark:border-zinc-700">
-        <nav class="flex items-center gap-1" aria-label="{{ __('Pagination navigation') }}">
-            <flux:button icon:variant="outline" variant="filled" size="xs" icon="chevron-left" wire:click="previousPage" :disabled="$records->onFirstPage()" aria-label="{{ __('Previous') }}" />
+    {{-- Page navigation floats at the bottom left of the window, and only when there is more than one page to move between. --}}
+    @if ($records->hasPages() || $records->total() > min($table->perPageOptions))
+        <nav
+            class="sticky bottom-4 z-30 mt-3 flex w-fit items-center gap-0.5 rounded-full border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-600 dark:bg-zinc-800"
+            aria-label="{{ __('Pagination navigation') }}"
+        >
+            <flux:button icon:variant="outline" variant="ghost" size="sm" icon="chevron-left" class="!rounded-full" wire:click="previousPage" :disabled="$records->onFirstPage()" aria-label="{{ __('Previous') }}" />
 
             <flux:dropdown position="top" align="center">
-                <flux:button variant="ghost" size="xs" class="min-w-14 tabular-nums" aria-label="{{ __('Rows per page') }}">
+                <flux:button variant="ghost" size="sm" class="min-w-14 !rounded-full tabular-nums" aria-label="{{ __('Rows per page') }}">
                     {{ $records->firstItem() ?? 0 }}-{{ $records->lastItem() ?? 0 }}
+                    <span class="font-normal text-zinc-400 dark:text-zinc-500">/ {{ $records->total() }}</span>
                 </flux:button>
 
                 <flux:menu class="min-w-[10rem]">
@@ -294,13 +303,9 @@
                 </flux:menu>
             </flux:dropdown>
 
-            <flux:button icon:variant="outline" variant="filled" size="xs" icon="chevron-right" wire:click="nextPage" :disabled="! $records->hasMorePages()" aria-label="{{ __('Next') }}" />
+            <flux:button icon:variant="outline" variant="ghost" size="sm" icon="chevron-right" class="!rounded-full" wire:click="nextPage" :disabled="! $records->hasMorePages()" aria-label="{{ __('Next') }}" />
         </nav>
-
-        <span class="text-zinc-600 dark:text-zinc-400">
-            {{ $table->recordCount($records->total()) }}
-        </span>
-    </div>
+    @endif
 
     <x-data-table.dialogs :$livewire />
 </div>
