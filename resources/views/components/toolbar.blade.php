@@ -40,9 +40,9 @@
     x-on:click.outside="close()"
     x-on:keydown.escape="close()"
 >
-<div class="flex items-center gap-1 p-1.5">
+<div class="flex items-center gap-1 px-[3px] py-0.5">
     <flux:dropdown>
-            <flux:button icon:variant="outline" size="sm" variant="ghost" icon:trailing="chevron-up-down" aria-label="{{ __('Views') }}">
+            <flux:button icon:variant="outline" size="sm" variant="ghost" class="!rounded-[10px]" icon:trailing="chevron-up-down" aria-label="{{ __('Views') }}">
                 <span class="max-w-32 truncate">{{ $currentViewLabel }}</span>
             </flux:button>
         <flux:menu class="min-w-[14rem]">
@@ -98,7 +98,7 @@
     </flux:menu>
 </flux:dropdown>
 
-    <div class="group/search flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 focus-within:bg-zinc-100 hover:bg-zinc-100 dark:focus-within:bg-zinc-800 dark:hover:bg-zinc-800">
+    <div class="group/search flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2">
         <flux:icon name="magnifying-glass" class="size-4 text-zinc-500" />
 
         <input
@@ -128,7 +128,7 @@
         @if ($livewire->isModified)
             @if ($livewire->isEditableView)
                 <flux:dropdown align="end">
-                        <flux:button icon:variant="outline" size="sm" variant="ghost" icon:trailing="chevron-down">{{ __('Save') }}</flux:button>
+                        <flux:button icon:variant="outline" size="sm" variant="ghost" class="!rounded-[10px]" icon:trailing="chevron-down">{{ __('Save') }}</flux:button>
                     <flux:menu class="min-w-[12rem]">
 
                     <flux:menu.item wire:click="updateView">{{ __('Update view') }}</flux:menu.item>
@@ -138,12 +138,12 @@
                 </flux:menu>
             </flux:dropdown>
             @else
-                <flux:button size="sm" variant="ghost" x-on:click="$wire.viewName = ''; $flux.modal('data-table-save-view').show()">
+                <flux:button size="sm" variant="ghost" class="!rounded-[10px]" x-on:click="$wire.viewName = ''; $flux.modal('data-table-save-view').show()">
                     {{ __('Save') }}
                 </flux:button>
             @endif
 
-            <flux:button icon:variant="outline" size="sm" variant="ghost" icon="arrow-uturn-left" wire:click="resetView" aria-label="{{ __('Reset view') }}" title="{{ __('Reset view') }}" />
+            <flux:button icon:variant="outline" size="sm" variant="ghost" class="!rounded-[10px]" icon="arrow-uturn-left" wire:click="resetView" aria-label="{{ __('Reset view') }}" title="{{ __('Reset view') }}" />
         @endif
 
         @if ($table->filters !== [])
@@ -152,6 +152,7 @@
                 size="sm"
                 variant="ghost"
                 icon="list-filter"
+                class="!rounded-[10px]"
                 data-filter-trigger
                 data-filter-anchor="menu"
                 x-on:click="toggle('menu')"
@@ -161,7 +162,7 @@
         @endif
 
         <flux:dropdown align="end">
-                <flux:button icon:variant="outline" size="sm" variant="ghost" icon="view-columns" aria-label="{{ __('Sort and edit columns') }}" title="{{ __('Sort and edit columns') }}" />
+                <flux:button icon:variant="outline" size="sm" variant="ghost" class="!rounded-[10px]" icon="view-columns" aria-label="{{ __('Sort and edit columns') }}" title="{{ __('Sort and edit columns') }}" />
             <flux:popover class="w-64 p-1.5 text-[13px]">
 
             @if ($table->sorts !== [])
