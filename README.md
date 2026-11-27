@@ -216,6 +216,20 @@ With two or more filters applied, the user can switch between **Match all** and 
 
 Users also choose the row density — compact, default or comfortable. Set the starting one with `defaultDensity('compact')`.
 
+## Empty state
+
+```php
+->emptyState(
+    heading: __('No products yet'),
+    description: __('Add your first product to get started.'),
+    icon: 'tag',
+    actionLabel: __('Add product'),
+    actionUrl: route('products.create'),
+)
+```
+
+This is shown while the table holds no records at all. A search, filter or toggle without results keeps the table's own "Nothing found" message, with a button that clears the search and filters. Only the heading is required.
+
 ## Row actions
 
 Actions for a single record, in the menu at the end of its row:
@@ -244,7 +258,15 @@ Actions for a single record, in the menu at the end of its row:
 
 A string returned by `action()` is shown as a toast. `url()` links somewhere instead of running an action, `inline()` shows the action as an icon button in the row, and `visible()` receives the record: an action that is not visible for a record cannot be run on it from the browser either.
 
-`recordAction('preview')` is separate: it calls that method of your component, with the record key, when the user opens a record.
+### Opening a record
+
+```php
+->recordUrl(fn (Product $product) => route('products.show', $product))
+```
+
+`recordUrl()` links each record to a page of its own. The whole row opens that page when clicked, except on its controls: the checkbox, links, buttons, editable cells and the actions at the end. The record's title is a real link, and a middle click or a click with Ctrl or Cmd held opens the page in a new tab.
+
+`recordAction('preview')` calls that method of your component, with the record key, instead. Without `recordUrl()` it runs when the title or the eye button is clicked. With both, the row and the title go to the page and the eye button still runs the action.
 
 ## Bulk actions
 
@@ -296,6 +318,14 @@ The file is built within the Livewire request, so this suits tens of thousands o
 Tables are paginated, with page sizes of 50, 100 and 250. Change them with `perPageOptions([25, 50])`.
 
 `infiniteScroll()` loads more records as the user scrolls instead. Everything loaded stays on the page and is redrawn on every action, so use it for lists of a few hundred records.
+
+## Lazy loading
+
+```php
+Table::make('products', Product::query())->lazy()
+```
+
+A lazy table first draws a skeleton without running any query, then loads the real table right away. The rest of the page appears at once, which helps when the table's query is slow. Without `lazy()` the table is drawn with the page.
 
 ## Authorization
 

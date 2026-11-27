@@ -57,11 +57,19 @@ final class Table
 
     public ?string $recordAction = null;
 
+    /** @var array{heading: string, description: ?string, icon: string, actionLabel: ?string, actionUrl: ?string}|null */
+    public ?array $emptyState = null;
+
+    /** @var (Closure(Model): ?string)|null */
+    private ?Closure $recordUrlUsing = null;
+
     public ?string $exportName = null;
 
     public bool $hasViewCounts = false;
 
     public bool $isInfinite = false;
+
+    public bool $isLazy = false;
 
     /** Counting stops at this many records, and the view then shows the number followed by a plus. */
     public ?int $viewCountLimit = null;
@@ -265,6 +273,16 @@ final class Table
     }
 
     /**
+     * Draw a skeleton first and load the table right after, so a page with a slow query opens at once.
+     */
+    public function lazy(): self
+    {
+        $this->isLazy = true;
+
+        return $this;
+    }
+
+    /**
      * Load more records as the user scrolls down, instead of splitting them over pages.
      * Everything loaded stays on the page, so this suits lists of a few hundred records.
      */
@@ -319,6 +337,49 @@ final class Table
             ],
             fn (Column $column): bool => $column->isExported,
         ));
+    }
+
+    /**
+     * Set what the table shows while it holds no records at all, e.g. an invitation to add the first one.
+     * A search or filter without results keeps the table's own "Nothing found" message.
+     */
+    public function emptyState(
+        string $heading,
+        ?string $description = null,
+        string $icon = 'inbox',
+        ?string $actionLabel = null,
+        ?string $actionUrl = null,
+    ): self {
+        $this->emptyState = [
+            'heading' => $heading,
+            'description' => $description,
+            'icon' => $icon,
+            'actionLabel' => $actionLabel,
+            'actionUrl' => $actionUrl,
+        ];
+
+        return $this;
+    }
+
+    /**
+     * Link each record to a page of its own. The whole row then opens that page when clicked,
+     * and the record's title is a real link that can be opened in a new tab.
+     *
+     * @param  Closure(Model): ?string  $url
+     */
+    public function recordUrl(Closure $url): self
+    {
+        $this->recordUrlUsing = $url;
+
+        return $this;
+    }
+
+    /**
+     * Get the page of a record, or null when records have none.
+     */
+    public function recordUrlFor(Model $record): ?string
+    {
+        return $this->recordUrlUsing ? ($this->recordUrlUsing)($record) : null;
     }
 
     /**

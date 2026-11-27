@@ -283,6 +283,32 @@ document.addEventListener('alpine:init', () => {
             event.preventDefault();
         },
 
+        // Opens the page of a clicked row, unless the click was on a control inside it, in the cells
+        // that select the row or hold its actions, or the end of selecting text. A middle click, or a
+        // click with Ctrl or Cmd held, opens the page in a new tab, as it does on a link.
+        openRecord(event) {
+            const row = event.currentTarget;
+            const url = row.dataset.url;
+            const control = event.target.closest(
+                'a, button, input, select, textarea, label, [role="menu"], [x-data], td:first-child, td:last-child',
+            );
+
+            // The row itself sits inside elements that match, so only one found within the row counts.
+            if (! url || (control && row.contains(control) && control !== row) || window.getSelection().toString() !== '') {
+                return;
+            }
+
+            if (event.type === 'auxclick') {
+                if (event.button === 1) {
+                    window.open(url, '_blank');
+                }
+
+                return;
+            }
+
+            event.metaKey || event.ctrlKey ? window.open(url, '_blank') : window.location.assign(url);
+        },
+
         get pageKeys() {
             return JSON.parse(this.table.dataset.pageKeys);
         },

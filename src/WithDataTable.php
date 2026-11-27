@@ -84,6 +84,9 @@ trait WithDataTable
 
     public string $viewName = '';
 
+    /** Whether a lazy table has moved on from its skeleton to the real table. */
+    public bool $isReady = false;
+
     /** How many records infinite scrolling has loaded. Zero means the first page size. */
     public int $loaded = 0;
 
@@ -152,6 +155,14 @@ trait WithDataTable
         return $this->dataTable->isInfinite
             ? $query->paginate(max($this->pageSize, $this->loaded), page: 1)
             : $query->paginate($this->pageSize);
+    }
+
+    /**
+     * Replace the skeleton of a lazy table with the table itself.
+     */
+    public function loadTable(): void
+    {
+        $this->isReady = true;
     }
 
     /**

@@ -26,6 +26,8 @@ class DataTableServiceProvider extends ServiceProvider
         Blade::anonymousComponentPath(__DIR__.'/../resources/views/flux', 'flux');
 
         Blade::component('data-table::index', 'data-table');
+        Blade::component('data-table::table', 'data-table.table');
+        Blade::component('data-table::skeleton', 'data-table.skeleton');
         Blade::component('data-table::toolbar', 'data-table.toolbar');
         Blade::component('data-table::dialogs', 'data-table.dialogs');
 
