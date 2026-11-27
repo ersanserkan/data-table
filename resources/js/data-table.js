@@ -174,16 +174,113 @@ document.addEventListener('alpine:init', () => {
     Alpine.data('dataTableFilterBar', filterBar);
 
     /**
-     * Row selection and bulk actions of `<x-data-table>`. The page keys and the total
+     * A cell of `<x-data-table>` whose value is edited in place. Enter or leaving the field
+     * saves, Escape gives up, and a value the server refuses keeps the field open with its error.
+     */
+    Alpine.data('dataTableCell', (record, column, value) => ({
+        editing: false,
+        saving: false,
+        draft: value,
+        error: '',
+
+        start() {
+            this.draft = value;
+            this.error = '';
+            this.editing = true;
+
+            this.$nextTick(() => {
+                this.$refs.field.focus();
+                this.$refs.field.select?.();
+            });
+        },
+
+        cancel() {
+            if (this.saving) {
+                return;
+            }
+
+            this.editing = false;
+            this.error = '';
+        },
+
+        async save() {
+            if (! this.editing || this.saving) {
+                return;
+            }
+
+            const draft = String(this.draft ?? '');
+
+            if (draft === String(value)) {
+                this.cancel();
+
+                return;
+            }
+
+            this.saving = true;
+
+            const result = await this.$wire.updateCell(record, column, draft);
+
+            this.saving = false;
+
+            if (result?.error) {
+                this.error = result.error;
+            } else {
+                this.editing = false;
+            }
+        },
+    }));
+
+    /**
+     * Row selection, row actions and bulk actions of `<x-data-table>`. The page keys and the total
      * are read from the table element, which the server keeps up to date.
      */
     Alpine.data('dataTable', () => ({
         table: null,
         lastToggledIndex: null,
-        pending: { key: '', title: '', message: '' },
+        collapsedGroups: [],
+        pending: { key: '', record: null, recordTitle: '', title: '', message: '' },
 
         init() {
             this.table = this.$el;
+        },
+
+        // Folded groups are only remembered until the page is left.
+        isCollapsed(group) {
+            return this.collapsedGroups.includes(group);
+        },
+
+        toggleGroup(group) {
+            this.collapsedGroups = this.isCollapsed(group)
+                ? this.collapsedGroups.filter((collapsed) => collapsed !== group)
+                : [...this.collapsedGroups, group];
+        },
+
+        // Resizes a column while its edge is dragged and saves the width once it is let go.
+        startResize(event, column) {
+            const header = event.target.closest('th');
+            const startX = event.clientX;
+            const startWidth = header.getBoundingClientRect().width;
+            const minWidth = Number(header.dataset.minWidth) || 60;
+            let width = Math.round(startWidth);
+
+            const resize = (moveEvent) => {
+                width = Math.max(minWidth, Math.round(startWidth + moveEvent.clientX - startX));
+
+                this.table.querySelectorAll(`[data-column="${column}"]`).forEach((cell) => {
+                    cell.style.width = cell.style.minWidth = cell.style.maxWidth = `${width}px`;
+                });
+            };
+
+            const stop = () => {
+                window.removeEventListener('pointermove', resize);
+
+                this.$wire.setColumnWidth(column, width);
+            };
+
+            window.addEventListener('pointermove', resize);
+            window.addEventListener('pointerup', stop, { once: true });
+
+            event.preventDefault();
         },
 
         get pageKeys() {
@@ -254,18 +351,33 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
-        // Runs a bulk action, first opening the page's own modal or asking for confirmation when it has one.
+        // Runs a bulk action, or the action of one row, first opening the page's own modal
+        // or asking for confirmation when it has one. Actions that link somewhere just navigate.
         runAction(element) {
-            const { key, modal, confirmTitle, confirmMessage } = element.dataset;
+            const { key, record = null, recordTitle = '', modal, confirmTitle, confirmMessage } = element.dataset;
+
+            if (element.hasAttribute('href')) {
+                return;
+            }
 
             if (modal) {
                 window.Flux.modal(modal).show();
             } else if (confirmTitle) {
-                this.pending = { key, title: confirmTitle, message: confirmMessage };
+                this.pending = { key, record, recordTitle, title: confirmTitle, message: confirmMessage };
                 window.Flux.modal('data-table-confirm').show();
             } else {
-                this.$wire.runBulkAction(key);
+                this.run(key, record);
             }
+        },
+
+        confirmPending() {
+            window.Flux.modal('data-table-confirm').close();
+
+            this.run(this.pending.key, this.pending.record);
+        },
+
+        run(key, record = null) {
+            record === null ? this.$wire.runBulkAction(key) : this.$wire.runRowAction(key, record);
         },
     }));
 });

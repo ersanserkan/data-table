@@ -10,11 +10,17 @@
             'label' => $filter->label,
             'icon' => $filter->icon,
             'isDate' => $filter->isDate(),
+            'isNumber' => $filter->isNumber(),
+            'isText' => $filter->isText(),
             'operators' => $filter->operators(),
             'options' => $table->filterOptions($filter->key),
         ])
         ->all();
-    $appliedFilters = array_filter($activeFilters, fn (array $filter): bool => $filter['values'] !== []);
+    $appliedFilters = array_filter(
+        $activeFilters,
+        fn (array $filter, string $key): bool => $filter['values'] !== [] || $table->filters[$key]->isValueless($filter['operator']),
+        ARRAY_FILTER_USE_BOTH,
+    );
     $datePresets = [
         __('Today') => ['on', today()->toDateString()],
         __('Last 7 days') => ['after', today()->subDays(7)->toDateString()],
@@ -41,8 +47,17 @@
     x-on:keydown.escape="close()"
 >
 <div class="flex items-center gap-1 px-[3px] py-0.5">
+    {{-- The records of each view are only counted once the menu is opened. --}}
     <flux:dropdown>
-            <flux:button icon:variant="outline" size="sm" variant="ghost" class="!rounded-[10px]" icon:trailing="chevron-up-down" aria-label="{{ __('Views') }}">
+            <flux:button
+                icon:variant="outline"
+                size="sm"
+                variant="ghost"
+                class="!rounded-[10px]"
+                icon:trailing="chevron-up-down"
+                aria-label="{{ __('Views') }}"
+                x-on:click="{{ $table->hasViewCounts ? '$wire.loadViewCounts()' : 'null' }}"
+            >
                 <span class="max-w-32 truncate">{{ $currentViewLabel }}</span>
             </flux:button>
         <flux:menu class="min-w-[14rem]">
@@ -54,6 +69,12 @@
                 <div wire:key="view-{{ $viewKey }}" class="flex items-center gap-1">
                     <flux:menu.radio class="min-w-0 flex-1" wire:click="selectView('{{ $viewKey }}')" :checked="$isCurrentView">
                         {{ $viewLabel }}
+
+                        @isset($livewire->viewCounts[(string) $viewKey])
+                            <x-slot:suffix>
+                                <span class="ms-auto ps-4 text-xs text-zinc-500 tabular-nums dark:text-zinc-400">{{ $livewire->viewCounts[(string) $viewKey] }}</span>
+                            </x-slot:suffix>
+                        @endisset
                     </flux:menu.radio>
 
                     {{-- Actions for the selected view live behind its three dots --}}
@@ -105,8 +126,8 @@
             type="text"
             x-ref="searchInput"
             wire:model.live.debounce.300ms="search"
-            placeholder="{{ $table->searchPlaceholder }}"
-            aria-label="{{ $table->searchPlaceholder }}"
+            placeholder="{{ __($table->searchPlaceholder) }}"
+            aria-label="{{ __($table->searchPlaceholder) }}"
             autocomplete="off"
             class="h-8 min-w-0 flex-1 bg-transparent outline-none placeholder:text-zinc-500"
         />
@@ -158,6 +179,21 @@
                 x-on:click="toggle('menu')"
                 aria-label="{{ __('Add filter') }}"
                 title="{{ __('Add filter') }}"
+            />
+        @endif
+
+        @if ($table->exportName !== null)
+            @php($exportLabel = __('Export :count results as CSV', ['count' => $livewire->records->total()]))
+
+            <flux:button
+                icon:variant="outline"
+                size="sm"
+                variant="ghost"
+                icon="arrow-down-tray"
+                class="!rounded-[10px]"
+                wire:click="export"
+                aria-label="{{ $exportLabel }}"
+                title="{{ $exportLabel }}"
             />
         @endif
 
@@ -216,6 +252,67 @@
                 </div>
             @endif
 
+            @if ($table->groups !== [])
+                @php($currentGroup = $livewire->currentGroup)
+
+                <div class="flex items-center gap-1.5 px-2 py-1">
+                    <span class="flex-1">{{ __('Group by') }}</span>
+
+                    <flux:dropdown align="end">
+                        <button
+                            type="button"
+                            aria-haspopup="menu"
+                            class="flex h-7 min-w-28 cursor-pointer items-center justify-between gap-2 rounded-lg border border-zinc-300 bg-white px-2 font-medium outline-sky-600 hover:bg-zinc-50 focus-visible:outline-2 dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+                        >
+                            {{ $table->groups[$currentGroup]->label ?? __('None') }}
+                            <flux:icon name="chevron-down" class="size-3.5 text-zinc-500" />
+                        </button>
+
+                        <flux:menu class="min-w-[11rem]">
+                            @foreach (['' => __('None'), ...array_map(fn ($group) => $group->label, $table->groups)] as $groupKey => $groupLabel)
+                                <flux:menu.item
+                                    wire:key="group-{{ $groupKey ?: 'none' }}"
+                                    wire:click="setGroup('{{ $groupKey }}')"
+                                    role="menuitemradio"
+                                    aria-checked="{{ $currentGroup === (string) $groupKey ? 'true' : 'false' }}"
+                                >
+                                    {{ $groupLabel }}
+
+                                    @if ($currentGroup === (string) $groupKey)
+                                        <x-slot:suffix>
+                                            <flux:icon name="check" class="ms-auto size-4" />
+                                        </x-slot:suffix>
+                                    @endif
+                                </flux:menu.item>
+                            @endforeach
+                        </flux:menu>
+                    </flux:dropdown>
+                </div>
+            @endif
+
+            @php($currentDensity = $livewire->currentDensity)
+
+            <div class="flex items-center gap-1.5 px-2 py-1">
+                <span class="flex-1">{{ __('Density') }}</span>
+
+                <div class="flex items-center gap-0.5" role="radiogroup" aria-label="{{ __('Density') }}">
+                    @foreach (['compact' => ['bars-4', __('Compact')], 'default' => ['bars-3', __('Default')], 'comfortable' => ['bars-2', __('Comfortable')]] as $densityKey => [$densityIcon, $densityLabel])
+                        <flux:button
+                            wire:key="density-{{ $densityKey }}"
+                            size="xs"
+                            icon:variant="outline"
+                            :variant="$currentDensity === $densityKey ? 'filled' : 'ghost'"
+                            :icon="$densityIcon"
+                            wire:click="setDensity('{{ $densityKey }}')"
+                            role="radio"
+                            aria-checked="{{ $currentDensity === $densityKey ? 'true' : 'false' }}"
+                            aria-label="{{ $densityLabel }}"
+                            title="{{ $densityLabel }}"
+                        />
+                    @endforeach
+                </div>
+            </div>
+
             @foreach ($table->toggles as $toggle)
                 <div wire:key="toggle-{{ $toggle->key }}" class="flex items-center gap-2 px-2 py-1.5">
                     <span class="flex-1">{{ $toggle->label }}</span>
@@ -267,6 +364,34 @@
 {{-- Applied filters: property, operator, values, remove --}}
 @if ($appliedFilters !== [])
     <div class="flex flex-wrap items-center gap-1.5 rounded-b-xl border-t border-zinc-200 bg-zinc-50 px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-800/50">
+        {{-- With more than one filter, choose whether a record must match all of them or any one. --}}
+        @if (count($appliedFilters) > 1)
+            @php($currentMatch = $livewire->currentMatch)
+            @php($matchLabels = ['all' => __('Match all'), 'any' => __('Match any')])
+
+            <flux:dropdown>
+                <button
+                    type="button"
+                    class="flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs font-medium text-zinc-600 outline-sky-600 hover:bg-zinc-200 hover:text-zinc-900 focus-visible:outline-2 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                >
+                    {{ $matchLabels[$currentMatch] }}
+                    <flux:icon name="chevron-down" class="size-3" />
+                </button>
+
+                <flux:menu class="min-w-[10rem]">
+                    <flux:menu.radio.group>
+                        @foreach ($matchLabels as $matchKey => $matchLabel)
+                            <flux:menu.radio
+                                wire:key="match-{{ $matchKey }}"
+                                wire:click="setMatch('{{ $matchKey }}')"
+                                :checked="$currentMatch === $matchKey"
+                            >{{ $matchLabel }}</flux:menu.radio>
+                        @endforeach
+                    </flux:menu.radio.group>
+                </flux:menu>
+            </flux:dropdown>
+        @endif
+
         @foreach ($appliedFilters as $filterKey => $filter)
             @php($definition = $filterDefinitions[$filterKey])
             @php($hasManyValues = count($filter['values']) > 1)
@@ -285,6 +410,15 @@
 
                 @php($operatorLabel = fn (string $operator, string $label): string => $operator === 'is' && $hasManyValues ? __('is any of') : $label)
 
+                @if ($definition['isText'])
+                    {{-- A text filter picks its operator in its panel, because some operators take no text. --}}
+                    <button
+                        type="button"
+                        data-filter-trigger
+                        x-on:click="toggle('{{ $filterKey }}')"
+                        class="cursor-pointer px-1.5 text-zinc-600 outline-sky-600 hover:bg-zinc-100 focus-visible:outline-2 dark:text-zinc-400 dark:hover:bg-zinc-700"
+                    >{{ $definition['operators'][$filter['operator']] }}</button>
+                @else
                 <flux:dropdown class="flex">
                     <button type="button" class="cursor-pointer px-1.5 text-zinc-600 outline-sky-600 hover:bg-zinc-100 focus-visible:outline-2 dark:text-zinc-400 dark:hover:bg-zinc-700">
                         {{ $operatorLabel($filter['operator'], $definition['operators'][$filter['operator']]) }}
@@ -302,7 +436,9 @@
                         </flux:menu.radio.group>
                     </flux:menu>
                 </flux:dropdown>
+                @endif
 
+                @if ($filter['values'] !== [])
                 <button
                     type="button"
                     data-filter-trigger
@@ -310,7 +446,11 @@
                     class="flex cursor-pointer items-center gap-1 px-1.5 outline-sky-600 hover:bg-zinc-100 focus-visible:outline-2 dark:hover:bg-zinc-700"
                 >
                     @if ($definition['isDate'])
-                        {{ collect($filter['values'])->unique()->map(fn (string $date) => Illuminate\Support\Carbon::parse($date)->format('M j, Y'))->join(' – ') }}
+                        {{ collect($filter['values'])->unique()->map(fn (string $date) => Illuminate\Support\Carbon::parse($date)->isoFormat('ll'))->join(' – ') }}
+                    @elseif ($definition['isNumber'])
+                        {{ collect($filter['values'])->unique()->join(' – ') }}
+                    @elseif ($definition['isText'])
+                        <span class="max-w-48 truncate">{{ $filter['values'][0] }}</span>
                     @else
                         {{ collect($filter['values'])->take(3)->map(fn (string $value) => $definition['options'][$value] ?? $value)->join(', ') }}
                     @endif
@@ -319,6 +459,7 @@
                         <span class="text-zinc-500">{{ __('+:count more', ['count' => count($filter['values']) - 3]) }}</span>
                     @endif
                 </button>
+                @endif
 
                 <button
                     type="button"
@@ -427,6 +568,79 @@
                     :placeholder="__('Custom range')"
                 />
             </div>
+        @elseif ($definition['isNumber'])
+            {{-- A number filter compares with a number of your own, or with a range of them. --}}
+            @php($numberOperator = $selectedValues !== [] ? $activeFilters[$filterKey]['operator'] : array_key_first($definition['operators']))
+
+            <form
+                wire:key="filter-number-{{ $filterKey }}-{{ $numberOperator }}-{{ implode('-', $selectedValues) ?: 'none' }}"
+                x-data="{ operator: {{ Js::from($numberOperator) }}, number: {{ Js::from($selectedValues[0] ?? '') }}, otherNumber: {{ Js::from($selectedValues[1] ?? '') }} }"
+                x-on:submit.prevent="$wire.setFilterNumber('{{ $filterKey }}', operator, String(number ?? ''), String(otherNumber ?? '')); close()"
+                class="flex flex-col gap-1.5 p-1"
+            >
+                <flux:select size="sm" x-model="operator" aria-label="{{ __('Comparison') }}">
+                    @foreach ($definition['operators'] as $operator => $label)
+                        <flux:select.option value="{{ $operator }}">{{ $label }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+
+                <div class="flex items-center gap-1.5">
+                    <flux:input
+                        size="sm"
+                        type="number"
+                        step="any"
+                        x-model="number"
+                        x-bind:placeholder="operator === 'between' ? $el.dataset.min : $el.dataset.number"
+                        data-min="{{ __('Min') }}"
+                        data-number="{{ __('Number') }}"
+                        aria-label="{{ __('Number') }}"
+                    />
+
+                    <template x-if="operator === 'between'">
+                        <flux:input size="sm" type="number" step="any" x-model="otherNumber" :placeholder="__('Max')" aria-label="{{ __('Max') }}" />
+                    </template>
+                </div>
+
+                <flux:button
+                    type="submit"
+                    size="sm"
+                    variant="primary"
+                    :loading="false"
+                    x-bind:disabled="String(number ?? '') === '' || (operator === 'between' && String(otherNumber ?? '') === '')"
+                >{{ __('Apply') }}</flux:button>
+            </form>
+        @elseif ($definition['isText'])
+            {{-- A text filter matches text of your own, or checks whether the column is empty. --}}
+            @php($textOperator = isset($appliedFilters[$filterKey]) ? $activeFilters[$filterKey]['operator'] : array_key_first($definition['operators']))
+
+            <form
+                wire:key="filter-text-{{ $filterKey }}-{{ $textOperator }}-{{ md5($selectedValues[0] ?? '') }}"
+                x-data="{
+                    operator: {{ Js::from($textOperator) }},
+                    text: {{ Js::from($selectedValues[0] ?? '') }},
+                    get needsText() { return ! ['empty', 'not_empty'].includes(this.operator) },
+                }"
+                x-on:submit.prevent="$wire.setFilterText('{{ $filterKey }}', operator, needsText ? text : ''); close()"
+                class="flex flex-col gap-1.5 p-1"
+            >
+                <flux:select size="sm" x-model="operator" aria-label="{{ __('Comparison') }}">
+                    @foreach ($definition['operators'] as $operator => $label)
+                        <flux:select.option value="{{ $operator }}">{{ $label }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+
+                <div x-show="needsText">
+                    <flux:input size="sm" x-model="text" :placeholder="__('Text')" aria-label="{{ __('Text') }}" autocomplete="off" />
+                </div>
+
+                <flux:button
+                    type="submit"
+                    size="sm"
+                    variant="primary"
+                    :loading="false"
+                    x-bind:disabled="needsText && text.trim() === ''"
+                >{{ __('Apply') }}</flux:button>
+            </form>
         @else
             <input
                 type="text"

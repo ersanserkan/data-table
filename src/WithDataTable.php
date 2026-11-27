@@ -9,18 +9,21 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Gives a Livewire component the state and actions of `<x-data-table>`:
  * search, filters, sorting, column management, pagination, row selection,
- * bulk actions and saved views. The component only describes its table.
+ * grouping, inline editing, row actions, bulk actions, CSV export and saved views. The component only describes its table.
  *
  * @phpstan-type FilterState array<string, array{operator: string, values: list<string>}>
- * @phpstan-type ViewState array{search: string, filters: FilterState, sortBy: string, sortDirection: string, columns: list<string>, toggles: list<string>}
+ * @phpstan-type ViewState array{search: string, filters: FilterState, match: string, sortBy: string, sortDirection: string, group: string, density: string, widths: array<string, int>, columns: list<string>, toggles: list<string>}
  */
 trait WithDataTable
 {
@@ -33,11 +36,27 @@ trait WithDataTable
     /** @var array<string, array{operator: string, values: list<string>}> */
     public array $filters = [];
 
+    /** An empty value means records must match all filters, and "any" means at least one. */
+    public string $match = '';
+
     /** An empty value means the default sort of the table. */
     public string $sortBy = '';
 
     /** An empty value means the default direction of the table. */
     public string $sortDirection = '';
+
+    /** An empty value means the default group of the table, and "none" turns grouping off. */
+    public string $group = '';
+
+    /** An empty value means the default density of the table. */
+    public string $density = '';
+
+    /**
+     * The widths the user dragged columns to, in pixels and keyed by column.
+     *
+     * @var array<string, int>
+     */
+    public array $widths = [];
 
     /**
      * The visible columns in order. An empty list means the default columns.
@@ -65,6 +84,16 @@ trait WithDataTable
 
     public string $viewName = '';
 
+    /** How many records infinite scrolling has loaded. Zero means the first page size. */
+    public int $loaded = 0;
+
+    /**
+     * The number of records in each view, ready to show. Filled when the views menu opens.
+     *
+     * @var array<string, string>
+     */
+    public array $viewCounts = [];
+
     /**
      * Describe the table: its query, columns, filters, sorts and bulk actions.
      */
@@ -82,8 +111,12 @@ trait WithDataTable
             'view' => [],
             'search' => ['as' => 'query'],
             'filters' => [],
+            'match' => [],
             'sortBy' => ['as' => 'sort'],
             'sortDirection' => ['as' => 'direction'],
+            'group' => [],
+            'density' => [],
+            'widths' => [],
             'columns' => [],
             'toggles' => [],
             'perPage' => ['as' => 'per_page'],
@@ -113,9 +146,145 @@ trait WithDataTable
             $query->whereKey($this->selectedKeys());
         }
 
-        $this->dataTable->applySort($query, $this->currentSort, $this->currentDirection);
+        $this->applyOrder($query);
 
-        return $query->paginate($this->pageSize);
+        // Infinite scrolling shows everything loaded so far as one long first page.
+        return $this->dataTable->isInfinite
+            ? $query->paginate(max($this->pageSize, $this->loaded), page: 1)
+            : $query->paginate($this->pageSize);
+    }
+
+    /**
+     * Load the next batch of records, for a table that scrolls infinitely.
+     */
+    public function loadMore(): void
+    {
+        if (! $this->dataTable->isInfinite || ! $this->records->hasMorePages()) {
+            return;
+        }
+
+        $this->loaded = $this->records->count() + $this->pageSize;
+
+        unset($this->records);
+    }
+
+    /**
+     * Go back to the first page, or to the first batch of an infinitely scrolling table.
+     */
+    protected function backToStart(): void
+    {
+        $this->loaded = 0;
+
+        $this->resetPage();
+    }
+
+    /**
+     * Get the key of the group in use, or an empty string when the records are not grouped.
+     */
+    #[Computed]
+    public function currentGroup(): string
+    {
+        $group = $this->group === '' ? $this->dataTable->defaultGroup : $this->group;
+
+        return isset($this->dataTable->groups[$group]) ? $group : '';
+    }
+
+    /**
+     * Get how the filters combine: "all" of them must match a record, or "any" one of them.
+     */
+    #[Computed]
+    public function currentMatch(): string
+    {
+        return $this->match === 'any' ? 'any' : 'all';
+    }
+
+    /**
+     * Get the row density in use: compact, default or comfortable.
+     */
+    #[Computed]
+    public function currentDensity(): string
+    {
+        return in_array($this->density, ['compact', 'default', 'comfortable'], true)
+            ? $this->density
+            : $this->dataTable->defaultDensity;
+    }
+
+    /**
+     * Get the width of every column that has one, in pixels: the table's widths with the user's on top.
+     *
+     * @return array<string, int>
+     */
+    #[Computed]
+    public function currentWidths(): array
+    {
+        return $this->normalizeWidths([...$this->dataTable->defaultWidths(), ...$this->widths]);
+    }
+
+    /**
+     * Get the number of results in each group, keyed by the group's value.
+     *
+     * @return array<string, int>
+     */
+    #[Computed]
+    public function groupCounts(): array
+    {
+        $group = $this->dataTable->groups[$this->currentGroup] ?? null;
+
+        if ($group === null) {
+            return [];
+        }
+
+        $query = $this->filteredQuery();
+
+        if ($this->showOnlySelected && ! $this->selectAllResults) {
+            $query->whereKey($this->selectedKeys());
+        }
+
+        $column = $query->qualifyColumn($group->column);
+        $counts = [];
+
+        foreach ($query->toBase()->reorder()->select($column)->selectRaw('count(*) as aggregate')->groupBy($column)->get() as $row) {
+            $value = array_values((array) $row)[0];
+
+            $counts[is_scalar($value) ? (string) $value : ''] = (int) $row->aggregate;
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Get the summaries of the visible columns over every result, keyed by column and ready to show.
+     *
+     * @return array<string, string>
+     */
+    #[Computed]
+    public function summaries(): array
+    {
+        $columns = array_filter(
+            array_map(fn (string $key): Column => $this->dataTable->columns[$key], $this->visibleColumns),
+            fn (Column $column): bool => $column->summary !== null,
+        );
+
+        if ($columns === []) {
+            return [];
+        }
+
+        $query = $this->filteredQuery();
+
+        if ($this->showOnlySelected && ! $this->selectAllResults) {
+            $query->whereKey($this->selectedKeys());
+        }
+
+        $base = $query->toBase()->reorder();
+        $summaries = [];
+
+        foreach ($columns as $column) {
+            $value = $base->clone()->aggregate((string) $column->summary, [$column->key]);
+
+            $summaries[$column->key] = $column->formatSummary($query->getModel(), is_scalar($value) ? (string) $value : null);
+        }
+
+        return $summaries;
     }
 
     /**
@@ -192,7 +361,7 @@ trait WithDataTable
     #[Computed]
     public function viewRecords(): Collection
     {
-        return DataTableView::query()
+        return $this->viewModel()::query()
             ->where('user_id', Auth::id())
             ->where('table', $this->dataTable->key)
             ->orderBy('id')
@@ -284,8 +453,84 @@ trait WithDataTable
         }
 
         if (in_array($root, ['search', 'filters', 'toggles', 'showOnlySelected', 'sortBy', 'sortDirection', 'perPage'], true)) {
-            $this->resetPage();
+            $this->backToStart();
         }
+    }
+
+    /**
+     * Group the records by the group with the given key. An empty key turns grouping off.
+     */
+    public function setGroup(string $key): void
+    {
+        $table = $this->dataTable;
+
+        if ($key !== '' && ! isset($table->groups[$key])) {
+            return;
+        }
+
+        // The table's default is stored as an empty value so it stays out of the query string.
+        $this->group = match (true) {
+            $key === $table->defaultGroup => '',
+            $key === '' => 'none',
+            default => $key,
+        };
+
+        unset($this->currentGroup, $this->groupCounts, $this->records, $this->isModified);
+
+        $this->backToStart();
+    }
+
+    /**
+     * Set the width of a column in pixels. No width puts the column back to the table's own width.
+     */
+    public function setColumnWidth(string $column, ?int $width = null): void
+    {
+        if (! isset($this->dataTable->columns[$column])) {
+            return;
+        }
+
+        $widths = $this->normalizeWidths($this->widths);
+
+        if ($width === null) {
+            unset($widths[$column]);
+        } else {
+            $widths[$column] = $width;
+        }
+
+        $this->widths = $this->normalizeWidths($widths);
+
+        unset($this->currentWidths, $this->isModified);
+    }
+
+    /**
+     * Show the records matching all filters, or those matching any one of them.
+     */
+    public function setMatch(string $match): void
+    {
+        if (! in_array($match, ['all', 'any'], true)) {
+            return;
+        }
+
+        $this->match = $match === 'any' ? 'any' : '';
+
+        unset($this->currentMatch, $this->records, $this->summaries, $this->groupCounts, $this->isModified);
+
+        $this->clearSelection();
+        $this->backToStart();
+    }
+
+    /**
+     * Make the rows compact, default or comfortable.
+     */
+    public function setDensity(string $density): void
+    {
+        if (! in_array($density, ['compact', 'default', 'comfortable'], true)) {
+            return;
+        }
+
+        $this->density = $density === $this->dataTable->defaultDensity ? '' : $density;
+
+        unset($this->currentDensity, $this->isModified);
     }
 
     /**
@@ -306,7 +551,7 @@ trait WithDataTable
 
         unset($this->currentSort, $this->currentDirection);
 
-        $this->resetPage();
+        $this->backToStart();
     }
 
     /**
@@ -359,7 +604,7 @@ trait WithDataTable
             : [...$active, $key];
 
         $this->clearSelection();
-        $this->resetPage();
+        $this->backToStart();
     }
 
     /**
@@ -375,7 +620,7 @@ trait WithDataTable
 
         unset($this->pageSize);
 
-        $this->resetPage();
+        $this->backToStart();
     }
 
     /**
@@ -447,6 +692,51 @@ trait WithDataTable
     }
 
     /**
+     * Set the number, or the two ends of the range, of a number filter. No number removes the filter.
+     * A range whose ends are the same number filters on that number.
+     */
+    public function setFilterNumber(string $key, string $operator, string $number, string $otherNumber = ''): void
+    {
+        $filter = $this->dataTable->filters[$key] ?? null;
+
+        if ($filter === null || ! $filter->isNumber()) {
+            return;
+        }
+
+        $numbers = array_values(array_unique(array_map(
+            $this->formatNumber(...),
+            array_filter($operator === 'between' ? [$number, $otherNumber] : [$number], $this->isNumber(...)),
+        )));
+
+        $filters = $this->activeFilters;
+
+        $filters[$key] = [
+            'operator' => $operator === 'between' && count($numbers) === 1 ? 'is' : $operator,
+            'values' => $numbers,
+        ];
+
+        $this->applyFilters($this->normalizeFilters($filters));
+    }
+
+    /**
+     * Set the operator and text of a text filter. No text removes the filter, unless the operator needs none.
+     */
+    public function setFilterText(string $key, string $operator, string $text = ''): void
+    {
+        $filter = $this->dataTable->filters[$key] ?? null;
+
+        if ($filter === null || ! $filter->isText()) {
+            return;
+        }
+
+        $filters = $this->activeFilters;
+
+        $filters[$key] = ['operator' => $operator, 'values' => [trim($text)]];
+
+        $this->applyFilters($this->normalizeFilters($filters));
+    }
+
+    /**
      * Remove a filter.
      */
     public function removeFilter(string $key): void
@@ -497,7 +787,7 @@ trait WithDataTable
     {
         $this->validateViewName();
 
-        $view = DataTableView::query()->create([
+        $view = $this->viewModel()::query()->create([
             'user_id' => Auth::id(),
             'table' => $this->dataTable->key,
             'name' => $this->viewName,
@@ -570,6 +860,51 @@ trait WithDataTable
     }
 
     /**
+     * Count the records of every view, for the views menu. A count is kept for half a minute,
+     * so opening the menu again does not count again.
+     */
+    public function loadViewCounts(): void
+    {
+        $table = $this->dataTable;
+
+        if (! $table->hasViewCounts) {
+            return;
+        }
+
+        $version = Cache::get($this->viewCountVersionKey(), 0);
+        $limit = $table->viewCountLimit;
+        $counts = [];
+
+        foreach (array_keys($this->viewLabels) as $view) {
+            $state = $this->stateForView((string) $view);
+
+            if ($state === null) {
+                continue;
+            }
+
+            $key = implode(':', ['data-table', $table->key, 'count', $version, Auth::id(), $limit, md5(serialize([$state['search'], $state['filters'], $state['match'], $state['toggles']]))]);
+
+            $count = Cache::remember($key, max(0, (int) config('data-table.view_counts.cache_seconds', 30)), function () use ($state, $limit): int {
+                $records = $this->filteredQuery($state);
+                $query = $records->toBase()->reorder();
+
+                // With a limit the database stops reading once it has seen one record more than the limit.
+                return $limit === null
+                    ? $query->count()
+                    : $query->newQuery()
+                        ->fromSub($query->select($records->getModel()->getQualifiedKeyName())->limit($limit + 1), 'counted')
+                        ->count();
+            });
+
+            $counts[(string) $view] = $limit !== null && $count > $limit
+                ? number_format($limit).'+'
+                : number_format($count);
+        }
+
+        $this->viewCounts = $counts;
+    }
+
+    /**
      * Run one of the table's bulk actions on the selected records.
      */
     public function runBulkAction(string $key): void
@@ -584,8 +919,10 @@ trait WithDataTable
 
         unset($this->records);
 
+        $this->forgetViewCounts();
+
         $this->clearSelection();
-        $this->resetPage();
+        $this->backToStart();
 
         Flux::modals()->close();
 
@@ -595,26 +932,211 @@ trait WithDataTable
     }
 
     /**
-     * Build the query for every record matching the search, filters and switches.
+     * Run one of the table's row actions on a single record. The record is read from the table's
+     * own query and the action must be offered for it, so a hidden action cannot be called by hand.
+     */
+    public function runRowAction(string $key, string $recordKey): void
+    {
+        $action = $this->dataTable->rowActions[$key] ?? null;
+        $record = $action ? $this->dataTable->query()->whereKey($recordKey)->first() : null;
+
+        if ($action === null || $record === null || ! $action->isVisibleFor($record)) {
+            return;
+        }
+
+        $message = $action->run($record);
+
+        unset($this->records);
+
+        $this->forgetViewCounts();
+
+        if (! $record->exists) {
+            $this->selected = array_values(array_diff($this->selectedKeys(), [$recordKey]));
+        }
+
+        // Removing the last record of the last page would leave an empty page behind.
+        if ($this->records->isEmpty() && $this->getPage() > 1) {
+            $this->previousPage();
+
+            unset($this->records);
+        }
+
+        if ($message !== null) {
+            Flux::toast($message);
+        }
+    }
+
+    /**
+     * Download every record matching the search, filters and switches as a CSV file.
+     */
+    public function export(): ?StreamedResponse
+    {
+        return $this->streamCsv($this->filteredQuery());
+    }
+
+    /**
+     * Download the selected records as a CSV file.
+     */
+    public function exportSelected(): ?StreamedResponse
+    {
+        return $this->streamCsv($this->selectedQuery());
+    }
+
+    /**
+     * Stream the records of a query as a CSV file, with the visible columns in the current sort order.
      *
+     * @param  Builder<covariant Model>  $query
+     */
+    protected function streamCsv(Builder $query): ?StreamedResponse
+    {
+        $table = $this->dataTable;
+
+        if ($table->exportName === null) {
+            return null;
+        }
+
+        $columns = $table->exportColumns($this->visibleColumns);
+
+        $this->applyOrder($query);
+
+        return response()->streamDownload(function () use ($query, $columns): void {
+            $file = fopen('php://output', 'w');
+
+            if ($file === false) {
+                return;
+            }
+
+            // The byte order mark makes spreadsheets read the file as UTF-8.
+            if (config('data-table.export.bom', true)) {
+                fwrite($file, "\xEF\xBB\xBF");
+            }
+            fputcsv($file, array_map(fn (Column $column): string => $column->label, $columns), escape: '');
+
+            foreach ($query->lazy(max(1, (int) config('data-table.export.chunk', 500))) as $record) {
+                fputcsv($file, array_map(
+                    fn (Column $column): string => $this->csvCell($column->exportValue($record)),
+                    $columns,
+                ), escape: '');
+            }
+
+            fclose($file);
+        }, $table->exportName.'-'.now()->toDateString().'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Keep a spreadsheet from running a cell as a formula: text starting with a formula character is quoted.
+     */
+    protected function csvCell(string $value): string
+    {
+        return $value !== '' && ! is_numeric($value) && str_contains("=+-@\t\r", $value[0]) ? "'".$value : $value;
+    }
+
+    /**
+     * Order a query the way the table shows it: by group first, then by the current sort.
+     *
+     * @param  Builder<covariant Model>  $query
+     */
+    protected function applyOrder(Builder $query): void
+    {
+        $group = $this->dataTable->groups[$this->currentGroup] ?? null;
+
+        if ($group !== null) {
+            $query->orderBy($query->qualifyColumn($group->column));
+        }
+
+        $this->dataTable->applySort($query, $this->currentSort, $this->currentDirection);
+    }
+
+    /**
+     * Save a value the user typed into a cell. Only editable columns of records the table
+     * shows can be written, and the value must pass the column's rules.
+     *
+     * @return array{error: ?string}
+     */
+    public function updateCell(string $recordKey, string $columnKey, ?string $value): array
+    {
+        $column = $this->dataTable->columns[$columnKey] ?? null;
+        $record = $column?->isEditable ? $this->dataTable->query()->whereKey($recordKey)->first() : null;
+
+        if ($column === null || $record === null || ! $column->isEditableFor($record)) {
+            return ['error' => __('This value cannot be changed.')];
+        }
+
+        $value = $value === '' ? null : $value;
+
+        $validator = Validator::make(
+            ['value' => $value],
+            ['value' => $column->editRules()],
+            attributes: ['value' => Str::lower($column->label)],
+        );
+
+        if ($validator->fails()) {
+            return ['error' => $validator->errors()->first('value')];
+        }
+
+        $column->save($record, $value);
+
+        // The list stays where it is: the edited row is redrawn in place, with fresh summaries and counts.
+        unset($this->records, $this->summaries, $this->groupCounts);
+
+        $this->forgetViewCounts();
+
+        return ['error' => null];
+    }
+
+    /**
+     * Build the query for every record matching the search, filters and switches:
+     * the ones in use, or those of the given view state.
+     *
+     * @param  ViewState|null  $state
      * @return Builder<covariant Model>
      */
-    protected function filteredQuery(): Builder
+    protected function filteredQuery(?array $state = null): Builder
     {
         $table = $this->dataTable;
         $query = $table->query();
 
-        $table->applySearch($query, $this->search);
+        $table->applySearch($query, $state['search'] ?? $this->search);
 
-        foreach ($this->activeFilters as $key => $filter) {
-            $table->filters[$key]->apply($query, $filter['operator'], $filter['values']);
-        }
+        $filters = $state['filters'] ?? $this->activeFilters;
+        $joinsWith = ($state['match'] ?? $this->currentMatch) === 'any' ? 'or' : 'and';
 
-        foreach ($this->normalizeToggles($this->toggles) as $key) {
+        // Each filter gets its own brackets so that its conditions stay together, and the filters as a
+        // whole get theirs so that "any" never loosens the search or the switches. A filter that adds
+        // no condition leaves no brackets behind.
+        $query->where(function (Builder $query) use ($table, $filters, $joinsWith): void {
+            foreach ($filters as $key => $filter) {
+                $query->where(
+                    fn (Builder $query) => $table->filters[$key]->apply($query, $filter['operator'], $filter['values']),
+                    boolean: $joinsWith,
+                );
+            }
+        });
+
+        foreach ($state['toggles'] ?? $this->normalizeToggles($this->toggles) as $key) {
             $table->toggles[$key]->apply($query);
         }
 
         return $query;
+    }
+
+    /**
+     * Throw away the counts of the views after records changed, for every user of the table.
+     */
+    protected function forgetViewCounts(): void
+    {
+        if (! $this->dataTable->hasViewCounts) {
+            return;
+        }
+
+        Cache::forever($this->viewCountVersionKey(), (int) Cache::get($this->viewCountVersionKey(), 0) + 1);
+
+        $this->viewCounts = [];
+    }
+
+    protected function viewCountVersionKey(): string
+    {
+        return 'data-table:'.$this->dataTable->key.':count-version';
     }
 
     /**
@@ -684,7 +1206,7 @@ trait WithDataTable
         unset($this->activeFilters);
 
         $this->clearSelection();
-        $this->resetPage();
+        $this->backToStart();
     }
 
     /**
@@ -697,8 +1219,12 @@ trait WithDataTable
         return [
             'search' => '',
             'filters' => [],
+            'match' => 'all',
             'sortBy' => $this->dataTable->defaultSort,
             'sortDirection' => $this->dataTable->defaultDirection,
+            'group' => isset($this->dataTable->groups[$this->dataTable->defaultGroup]) ? $this->dataTable->defaultGroup : '',
+            'density' => $this->dataTable->defaultDensity,
+            'widths' => $this->normalizeWidths($this->dataTable->defaultWidths()),
             'columns' => $this->dataTable->defaultColumns(),
             'toggles' => [],
         ];
@@ -714,8 +1240,12 @@ trait WithDataTable
         return $this->normalizeState([
             'search' => $this->search,
             'filters' => $this->filters,
+            'match' => $this->currentMatch,
             'sortBy' => $this->currentSort,
             'sortDirection' => $this->currentDirection,
+            'group' => $this->currentGroup,
+            'density' => $this->currentDensity,
+            'widths' => $this->currentWidths,
             'columns' => $this->visibleColumns,
             'toggles' => $this->toggles,
         ]);
@@ -755,11 +1285,20 @@ trait WithDataTable
 
         // Defaults are stored as empty values so they stay out of the query string.
         $this->search = $state['search'];
+        $this->match = $state['match'] === 'any' ? 'any' : '';
         $this->sortBy = $usesDefaultSort ? '' : $state['sortBy'];
         $this->sortDirection = $usesDefaultSort ? '' : $state['sortDirection'];
         $this->toggles = $state['toggles'];
+        $this->group = match (true) {
+            $state['group'] === $table->defaultGroup => '',
+            $state['group'] === '' => 'none',
+            default => $state['group'],
+        };
 
-        unset($this->currentSort, $this->currentDirection, $this->isModified);
+        $this->density = $state['density'] === $table->defaultDensity ? '' : $state['density'];
+        $this->widths = array_diff_assoc($state['widths'], $table->defaultWidths());
+
+        unset($this->currentSort, $this->currentDirection, $this->currentMatch, $this->currentGroup, $this->currentDensity, $this->currentWidths, $this->groupCounts, $this->isModified);
 
         if ($state['columns'] === $table->defaultColumns()) {
             $this->columns = [];
@@ -781,16 +1320,25 @@ trait WithDataTable
     {
         $table = $this->dataTable;
         $sortBy = $state['sortBy'] ?? null;
+        $group = $state['group'] ?? null;
         $toggles = $this->normalizeToggles((array) ($state['toggles'] ?? []));
         sort($toggles);
 
         return [
             'search' => trim((string) ($state['search'] ?? '')),
             'filters' => $this->normalizeFilters((array) ($state['filters'] ?? [])),
+            'match' => ($state['match'] ?? null) === 'any' ? 'any' : 'all',
             'sortBy' => is_string($sortBy) && isset($table->sorts[$sortBy]) ? $sortBy : $table->defaultSort,
             'sortDirection' => in_array($state['sortDirection'] ?? null, ['asc', 'desc'], true)
                 ? $state['sortDirection']
                 : $table->defaultDirection,
+            // Views saved before grouping existed have no group and stay ungrouped.
+            'group' => is_string($group) && isset($table->groups[$group]) ? $group : '',
+            'density' => in_array($state['density'] ?? null, ['compact', 'default', 'comfortable'], true)
+                ? $state['density']
+                : $table->defaultDensity,
+            // Views saved before widths existed use the table's own widths.
+            'widths' => $this->normalizeWidths((array) ($state['widths'] ?? $table->defaultWidths())),
             'columns' => $this->normalizeColumns((array) ($state['columns'] ?? $table->defaultColumns())),
             'toggles' => $toggles,
         ];
@@ -820,11 +1368,21 @@ trait WithDataTable
             $operator = $filters[$key]['operator'] ?? null;
             $operator = in_array($operator, $operators, true) ? $operator : $operators[0];
 
+            if ($filter->isNumber()) {
+                $values = array_values(array_unique(array_map(
+                    $this->formatNumber(...),
+                    array_filter($values, $this->isNumber(...)),
+                )));
+                sort($values, SORT_NUMERIC);
+            }
+
             if ($filter->isDate()) {
                 $values = array_values(array_filter($values, $this->isDate(...)));
                 sort($values);
+            }
 
-                // A range keeps its first and last day, every other operator compares with one date.
+            if ($filter->isComparison()) {
+                // A range keeps its first and last value, every other operator compares with one.
                 $values = match (true) {
                     $values === [] => [],
                     $operator === 'between' => [$values[0], $values[count($values) - 1]],
@@ -832,11 +1390,13 @@ trait WithDataTable
                 };
             }
 
-            if ($values === [] && ! $keepEmpty) {
+            if ($filter->isValueless($operator)) {
+                $values = [];
+            } elseif ($values === [] && ! $keepEmpty) {
                 continue;
             }
 
-            if (! $keepEmpty && ! $filter->isDate()) {
+            if (! $keepEmpty && ! $filter->isComparison()) {
                 sort($values);
             }
 
@@ -856,6 +1416,57 @@ trait WithDataTable
     {
         return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $parts) === 1
             && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
+    }
+
+    /**
+     * Determine whether a value is a finite number.
+     */
+    protected function isNumber(string $value): bool
+    {
+        return is_numeric($value) && is_finite((float) $value);
+    }
+
+    /**
+     * Write a number the shortest way, so "010" and "10.0" are both "10".
+     */
+    protected function formatNumber(string $value): string
+    {
+        $number = (float) $value;
+
+        return floor($number) === $number && abs($number) < PHP_INT_MAX
+            ? (string) (int) $number
+            : (string) $number;
+    }
+
+    /**
+     * Keep only the widths of known columns, as whole pixels no narrower than the column allows.
+     *
+     * @param  array<array-key, mixed>  $widths
+     * @return array<string, int>
+     */
+    protected function normalizeWidths(array $widths): array
+    {
+        $normalized = [];
+
+        foreach ($this->dataTable->columns as $key => $column) {
+            if (is_numeric($widths[$key] ?? null)) {
+                $normalized[$key] = min(max((int) $widths[$key], $column->minWidth), 1200);
+            }
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Get the model that holds saved views: the package's, or the app's own that extends it.
+     *
+     * @return class-string<DataTableView>
+     */
+    protected function viewModel(): string
+    {
+        $model = config('data-table.views.model');
+
+        return is_string($model) && is_a($model, DataTableView::class, true) ? $model : DataTableView::class;
     }
 
     /**
@@ -894,7 +1505,7 @@ trait WithDataTable
     protected function customisePreset(string $key, array $attributes): void
     {
         $record = $this->viewRecords->firstWhere('preset', $key)
-            ?? new DataTableView([
+            ?? new ($this->viewModel())([
                 'user_id' => Auth::id(),
                 'table' => $this->dataTable->key,
                 'preset' => $key,

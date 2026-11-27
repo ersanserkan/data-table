@@ -4,6 +4,8 @@ namespace ErsanSerkan\DataTable;
 
 final class Sort
 {
+    use HasVisibility;
+
     public string $label;
 
     public string $column;

@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 
 final class BulkAction
 {
+    use HasVisibility;
+
     public string $label;
 
     public ?string $icon = null;

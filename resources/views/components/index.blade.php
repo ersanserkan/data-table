@@ -10,6 +10,11 @@
     $visibleColumns = $livewire->visibleColumns;
     $currentSort = $livewire->currentSort;
     $currentDirection = $livewire->currentDirection;
+    $group = $table->groups[$livewire->currentGroup] ?? null;
+    $groupCounts = $livewire->groupCounts;
+    $previousGroupValue = null;
+    $widths = $livewire->currentWidths;
+    $widthStyle = fn (string $key): string => isset($widths[$key]) ? "width:{$widths[$key]}px;min-width:{$widths[$key]}px;max-width:{$widths[$key]}px" : '';
     $hasCriteria = $livewire->search !== '' || $livewire->activeFilters !== [];
     $inlineActions = array_filter($table->bulkActions, fn ($action) => $action->isInline);
     $menuActions = array_filter($table->bulkActions, fn ($action) => ! $action->isInline);
@@ -25,7 +30,13 @@
         'violet' => 'bg-violet-200/80 text-violet-950 dark:bg-violet-400/20 dark:text-violet-300',
     ];
     $headerCell = 'sticky top-0 bg-zinc-100 px-3 py-2 text-xs font-medium whitespace-nowrap text-zinc-600 first:rounded-s-lg last:rounded-e-lg dark:bg-zinc-900 dark:text-zinc-400';
-    $bodyCell = 'border-b border-zinc-100 px-3 py-1 whitespace-nowrap dark:border-zinc-700/60';
+    // Row height: the cell padding, the least height of the first cell and the size of its image.
+    [$cellPadding, $rowHeight, $imageSize] = match ($livewire->currentDensity) {
+        'compact' => ['py-0.5', 'min-h-7', 'size-6 rounded-md'],
+        'comfortable' => ['py-2', 'min-h-12', 'size-12 rounded-lg'],
+        default => ['py-1', 'min-h-10', 'size-10 rounded-lg'],
+    };
+    $bodyCell = "border-b border-zinc-100 px-3 {$cellPadding} whitespace-nowrap dark:border-zinc-700/60";
     $sortButton = 'group/sort inline-flex cursor-pointer items-center gap-1 rounded outline-offset-2 outline-sky-600 hover:text-zinc-900 focus-visible:outline-2 dark:hover:text-zinc-100';
 @endphp
 
@@ -99,7 +110,7 @@
                                 >{{ $action->label }}</flux:button>
                             @endforeach
 
-                            @if ($menuActions !== [])
+                            @if ($menuActions !== [] || $table->exportName !== null)
                                 <flux:dropdown>
                                     <flux:button icon:variant="outline" variant="filled" size="xs" icon="ellipsis-horizontal" aria-label="{{ __('More actions') }}" />
 
@@ -121,6 +132,16 @@
                                                 x-on:click="runAction($el)"
                                             >{{ $action->label }}</flux:menu.item>
                                         @endforeach
+
+                                        @if ($table->exportName !== null)
+                                            @if ($menuActions !== [])
+                                                <flux:menu.separator />
+                                            @endif
+
+                                            <flux:menu.item icon:variant="outline" icon="arrow-down-tray" wire:click="exportSelected">
+                                                {{ __('Export selected') }}
+                                            </flux:menu.item>
+                                        @endif
                                     </flux:menu>
                                 </flux:dropdown>
                             @endif
@@ -149,9 +170,20 @@
 
                         <th
                             wire:key="head-{{ $columnKey }}"
-                            @class([$headerCell, 'z-10', 'text-right' => $column->align === 'end', 'text-left' => $column->align !== 'end'])
+                            data-column="{{ $columnKey }}"
+                            data-min-width="{{ $column->minWidth }}"
+                            style="{{ $widthStyle($columnKey) }}"
+                            @class([$headerCell, 'group/head z-10 overflow-hidden text-ellipsis', 'text-right' => $column->align === 'end', 'text-left' => $column->align !== 'end'])
                             @if ($column->sortKey) aria-sort="{{ $ariaSort($column->sortKey) }}" @endif
                         >
+                            {{-- Drag to resize the column, double click to let it fit its content again. --}}
+                            <span
+                                x-on:pointerdown="startResize($event, '{{ $columnKey }}')"
+                                x-on:dblclick="$wire.setColumnWidth('{{ $columnKey }}')"
+                                class="absolute inset-y-1 right-0 w-1.5 cursor-col-resize rounded-full opacity-0 group-hover/head:bg-zinc-300 group-hover/head:opacity-100 hover:!bg-sky-500 dark:group-hover/head:bg-zinc-600"
+                                aria-hidden="true"
+                            ></span>
+
                             <span x-bind:style="count > 0 && 'visibility: hidden'">
                                 @if ($column->sortKey)
                                     <button type="button" wire:click="sort('{{ $column->sortKey }}')" class="{{ $sortButton }}">
@@ -183,9 +215,36 @@
                 @forelse ($records as $record)
                     @php($recordKey = (string) $record->getKey())
                     @php($recordTitle = $primary->value($record))
+                    @php($groupValue = $group?->valueFor($record))
+
+                    {{-- A heading opens each group, and again on the next page when the group continues there. --}}
+                    @if ($group && $groupValue !== $previousGroupValue)
+                        @php($previousGroupValue = $groupValue)
+
+                        <tr wire:key="group-{{ $groupValue }}">
+                            <td colspan="{{ count($visibleColumns) + 3 }}" class="border-b border-zinc-100 bg-zinc-50 p-0 dark:border-zinc-700/60 dark:bg-zinc-900/60">
+                                <button
+                                    type="button"
+                                    x-on:click="toggleGroup({{ Js::from($groupValue) }})"
+                                    x-bind:aria-expanded="! isCollapsed({{ Js::from($groupValue) }})"
+                                    class="sticky left-0 flex cursor-pointer items-center gap-2 px-3 py-1.5 font-medium outline-sky-600 focus-visible:outline-2"
+                                >
+                                    <flux:icon
+                                        name="chevron-down"
+                                        class="size-3.5 text-zinc-500 transition-transform"
+                                        x-bind:class="isCollapsed({{ Js::from($groupValue) }}) && '-rotate-90'"
+                                    />
+                                    {{ $group->titleFor($record) }}
+                                    <span class="font-normal text-zinc-500 tabular-nums dark:text-zinc-400">{{ number_format($groupCounts[$groupValue] ?? 0) }}</span>
+                                </button>
+                            </td>
+                        </tr>
+                    @endif
 
                     <tr
-                        wire:key="record-{{ $recordKey }}"
+                        {{-- The group is part of the key so a row is rebuilt, with its folding, when the grouping changes. --}}
+                        @if ($group) x-show="! isCollapsed({{ Js::from($groupValue) }})" @endif
+                        wire:key="record-{{ $recordKey }}-{{ $group?->key }}"
                         class="group bg-white hover:bg-zinc-50 has-[td:first-child_[data-checked]]:bg-zinc-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:has-[td:first-child_[data-checked]]:bg-zinc-700"
                     >
                         <td class="{{ $bodyCell }} sticky left-0 z-[5] w-10 bg-inherit !pe-1">
@@ -199,13 +258,13 @@
                         </td>
 
                         <td class="{{ $bodyCell }} z-[5] bg-inherit sm:sticky sm:left-10">
-                            <div class="flex min-h-10 items-center gap-3">
+                            <div class="flex {{ $rowHeight }} items-center gap-3">
                                 @if ($primary->hasImage())
-                                    <span class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-zinc-100 text-zinc-400 dark:border-zinc-700 dark:bg-zinc-800">
+                                    <span class="{{ $imageSize }} flex shrink-0 items-center justify-center overflow-hidden border border-zinc-200 bg-zinc-100 text-zinc-400 dark:border-zinc-700 dark:bg-zinc-800">
                                         @if ($imageUrl = $primary->imageUrl($record))
                                             <img src="{{ $imageUrl }}" alt="" loading="lazy" class="size-full object-cover" />
                                         @else
-                                            <flux:icon name="photo" class="size-5" />
+                                            <flux:icon name="photo" class="size-1/2" />
                                         @endif
                                     </span>
                                 @endif
@@ -227,8 +286,30 @@
 
                             <td
                                 wire:key="cell-{{ $recordKey }}-{{ $columnKey }}"
-                                @class([$bodyCell, 'text-right tabular-nums' => $column->align === 'end', 'text-zinc-600 dark:text-zinc-400' => $column->isMuted])
+                                data-column="{{ $columnKey }}"
+                                style="{{ $widthStyle($columnKey) }}"
+                                @if (isset($widths[$columnKey]) && ! $column->view) title="{{ $column->value($record) }}" @endif
+                                @class([$bodyCell, 'overflow-hidden text-ellipsis', 'text-right tabular-nums' => $column->align === 'end', 'text-zinc-600 dark:text-zinc-400' => $column->isMuted])
                             >
+                                @php($canEdit = $column->isEditableFor($record))
+                                @php($editValue = $canEdit ? $column->editValue($record) : '')
+
+                                {{-- An editable cell is a button showing the value; clicking it swaps in a field. --}}
+                                @if ($canEdit)
+                                    <div
+                                        wire:key="edit-{{ $recordKey }}-{{ $columnKey }}-{{ md5($editValue) }}"
+                                        x-data="dataTableCell({{ Js::from($recordKey) }}, {{ Js::from($columnKey) }}, {{ Js::from($editValue) }})"
+                                        @class(['flex flex-col', 'items-end' => $column->align === 'end', 'items-start' => $column->align !== 'end'])
+                                    >
+                                        <button
+                                            type="button"
+                                            x-show="! editing"
+                                            x-on:click="start()"
+                                            aria-label="{{ __('Edit :column', ['column' => Str::lower($column->label)]) }}: {{ $recordTitle }}"
+                                            class="-mx-1.5 min-h-6 min-w-8 cursor-text rounded-md px-1.5 py-0.5 text-inherit outline-sky-600 hover:bg-white hover:ring-1 hover:ring-zinc-300 focus-visible:outline-2 dark:hover:bg-zinc-800 dark:hover:ring-zinc-600"
+                                        >
+                                @endif
+
                                 @if ($column->view)
                                     @include($column->view, ['record' => $record, 'column' => $column])
                                 @elseif ($column->isBadge())
@@ -237,26 +318,147 @@
                                             {{ $badge }}
                                         </span>
                                     @endif
+                                @elseif ($column->isBoolean)
+                                    @if (($isTrue = $column->booleanValue($record)) !== null)
+                                        <flux:icon
+                                            :name="$isTrue ? 'check' : 'minus'"
+                                            @class(['inline size-4', 'text-green-600 dark:text-green-400' => $isTrue, 'text-zinc-400 dark:text-zinc-500' => ! $isTrue])
+                                        />
+                                        <span class="sr-only">{{ $isTrue ? __('Yes') : __('No') }}</span>
+                                    @endif
+                                @elseif (($cellValue = $column->value($record)) !== '' && ($cellUrl = $column->urlFor($record)))
+                                    <a
+                                        href="{{ $cellUrl }}"
+                                        @if ($column->opensInNewTab) target="_blank" rel="noopener" @endif
+                                        class="rounded underline decoration-zinc-300 underline-offset-2 outline-offset-2 outline-sky-600 hover:decoration-current focus-visible:outline-2 dark:decoration-zinc-600"
+                                    >{{ $cellValue }}</a>
                                 @else
                                     {{ $column->value($record) }}
+                                @endif
+
+                                @if ($canEdit)
+                                        </button>
+
+                                        @php($field = '-mx-1.5 h-7 max-w-full rounded-md border border-zinc-300 bg-white px-1.5 text-[13px] text-zinc-900 outline-sky-600 focus:outline-2 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100')
+
+                                        @if ($column->editOptions !== null)
+                                            <select
+                                                x-ref="field"
+                                                x-show="editing"
+                                                x-cloak
+                                                x-model="draft"
+                                                x-on:change="save()"
+                                                x-on:blur="cancel()"
+                                                x-on:keydown.escape.stop="cancel()"
+                                                aria-label="{{ $column->label }}"
+                                                class="{{ $field }}"
+                                            >
+                                                @foreach ($column->editOptions as $optionValue => $optionLabel)
+                                                    <option value="{{ $optionValue }}">{{ $optionLabel }}</option>
+                                                @endforeach
+                                            </select>
+                                        @else
+                                            <input
+                                                x-ref="field"
+                                                x-show="editing"
+                                                x-cloak
+                                                x-model="draft"
+                                                x-on:keydown.enter.prevent="save()"
+                                                x-on:keydown.escape.stop="cancel()"
+                                                x-on:blur="save()"
+                                                type="{{ $column->editsNumber() ? 'number' : 'text' }}"
+                                                step="any"
+                                                aria-label="{{ $column->label }}"
+                                                @class([$field, 'w-24 text-right tabular-nums' => $column->editsNumber(), 'w-48' => ! $column->editsNumber()])
+                                            />
+                                        @endif
+
+                                        <p x-show="error" x-cloak x-text="error" class="mt-1 max-w-56 text-xs whitespace-normal text-red-600 dark:text-red-400" role="alert"></p>
+                                    </div>
                                 @endif
                             </td>
                         @endforeach
 
                         <td class="{{ $bodyCell }} sticky right-0 z-[5] w-10 bg-inherit !px-1.5">
-                            @if ($table->recordAction)
-                                <flux:button
-                                    icon:variant="outline"
-                                    variant="ghost"
-                                    size="xs"
-                                    icon="eye"
-                                    wire:click="{{ $table->recordAction }}({{ Js::from($recordKey) }})"
-                                    class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                                    aria-label="{{ __('Preview :title', ['title' => $recordTitle]) }}"
-                                />
-                            @endif
+                            @php($rowActions = array_filter($table->rowActions, fn ($action) => $action->isVisibleFor($record)))
+                            @php($rowMenuActions = array_filter($rowActions, fn ($action) => ! $action->isInline))
+
+                            {{-- Shown while the row is hovered, focused or has its menu open, and always on touch screens. --}}
+                            <div class="flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[data-open]]:opacity-100 [@media(hover:none)]:opacity-100">
+                                @if ($table->recordAction)
+                                    <flux:button
+                                        icon:variant="outline"
+                                        variant="ghost"
+                                        size="xs"
+                                        icon="eye"
+                                        wire:click="{{ $table->recordAction }}({{ Js::from($recordKey) }})"
+                                        aria-label="{{ __('Preview :title', ['title' => $recordTitle]) }}"
+                                    />
+                                @endif
+
+                                @foreach (array_filter($rowActions, fn ($action) => $action->isInline) as $action)
+                                    <flux:button
+                                        wire:key="row-{{ $recordKey }}-{{ $action->key }}"
+                                        icon:variant="outline"
+                                        variant="ghost"
+                                        size="xs"
+                                        :icon="$action->icon ?? 'bolt'"
+                                        :href="$action->urlFor($record)"
+                                        aria-label="{{ $action->label }}: {{ $recordTitle }}"
+                                        data-key="{{ $action->key }}"
+                                        data-record="{{ $recordKey }}"
+                                        data-record-title="{{ $recordTitle }}"
+                                        data-confirm-title="{{ $action->confirmTitle }}"
+                                        data-confirm-message="{{ $action->confirmMessage }}"
+                                        x-on:click="runAction($el)"
+                                    />
+                                @endforeach
+
+                                @if ($rowMenuActions !== [])
+                                    <flux:dropdown align="end">
+                                        <flux:button
+                                            icon:variant="outline"
+                                            variant="ghost"
+                                            size="xs"
+                                            icon="ellipsis-horizontal"
+                                            aria-label="{{ __('Actions for :title', ['title' => $recordTitle]) }}"
+                                        />
+
+                                        <flux:menu class="min-w-[12rem]">
+                                            @foreach ($rowMenuActions as $action)
+                                                @if ($action->hasSeparatorBefore && ! $loop->first)
+                                                    <flux:menu.separator />
+                                                @endif
+
+                                                <flux:menu.item
+                                                    wire:key="row-{{ $recordKey }}-{{ $action->key }}"
+                                                    icon:variant="outline"
+                                                    :icon="$action->icon"
+                                                    :variant="$action->isDanger ? 'danger' : 'default'"
+                                                    :href="$action->urlFor($record)"
+                                                    data-key="{{ $action->key }}"
+                                                    data-record="{{ $recordKey }}"
+                                                    data-record-title="{{ $recordTitle }}"
+                                                    data-confirm-title="{{ $action->confirmTitle }}"
+                                                    data-confirm-message="{{ $action->confirmMessage }}"
+                                                    x-on:click="runAction($el)"
+                                                >{{ $action->label }}</flux:menu.item>
+                                            @endforeach
+                                        </flux:menu>
+                                    </flux:dropdown>
+                                @endif
+                            </div>
                         </td>
                     </tr>
+
+                    {{-- Scrolling this row into view loads the next batch. Its key changes with every batch so it fires again. --}}
+                    @if ($table->isInfinite && $loop->last && $records->hasMorePages())
+                        <tr wire:key="load-more-{{ $records->count() }}">
+                            <td colspan="{{ count($visibleColumns) + 3 }}" class="px-3 py-3 text-center text-zinc-500 dark:text-zinc-400">
+                                <span wire:intersect="loadMore">{{ __('Loading more...') }}</span>
+                            </td>
+                        </tr>
+                    @endif
                 @empty
                     <tr>
                         <td colspan="{{ count($visibleColumns) + 3 }}" class="px-4 py-16 text-center">
@@ -273,11 +475,48 @@
                     </tr>
                 @endforelse
             </tbody>
+
+            {{-- Summaries of the columns over every result, not only the page shown. --}}
+            @if (($summaries = $livewire->summaries) !== [] && $records->total() > 0)
+                @php($summaryCell = 'border-t border-zinc-200 bg-zinc-50 px-3 py-2 font-medium whitespace-nowrap first:rounded-es-lg last:rounded-ee-lg dark:border-zinc-700 dark:bg-zinc-900')
+
+                <tfoot>
+                    <tr>
+                        <td class="{{ $summaryCell }}"></td>
+                        <td class="{{ $summaryCell }} text-zinc-600 dark:text-zinc-400">{{ $table->recordCount($records->total()) }}</td>
+
+                        @foreach ($visibleColumns as $columnKey)
+                            @php($column = $table->columns[$columnKey])
+
+                            <td
+                                wire:key="summary-{{ $columnKey }}"
+                                @class([$summaryCell, 'text-right tabular-nums' => $column->align === 'end'])
+                            >
+                                @isset($summaries[$columnKey])
+                                    <span class="me-1 text-xs font-normal text-zinc-500 dark:text-zinc-400">{{ $column->summaryLabel() }}</span>{{ $summaries[$columnKey] }}
+                                @endisset
+                            </td>
+                        @endforeach
+
+                        <td class="{{ $summaryCell }}"></td>
+                    </tr>
+                </tfoot>
+            @endif
         </table>
     </div>
 
     {{-- Page navigation floats at the bottom left of the window, and only when there is more than one page to move between. --}}
-    @if ($records->hasPages() || $records->total() > min($table->perPageOptions))
+    @if ($table->isInfinite)
+        @if ($records->hasMorePages())
+            <div
+                class="sticky bottom-4 z-30 mt-3 w-fit rounded-full border border-zinc-200 bg-white px-3 py-1.5 font-medium tabular-nums shadow-lg dark:border-zinc-600 dark:bg-zinc-800"
+                aria-live="polite"
+            >
+                {{ $records->count() }}
+                <span class="font-normal text-zinc-400 dark:text-zinc-500">/ {{ $records->total() }}</span>
+            </div>
+        @endif
+    @elseif ($records->hasPages() || $records->total() > min($table->perPageOptions))
         <nav
             class="sticky bottom-4 z-30 mt-3 flex w-fit items-center gap-0.5 rounded-full border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-600 dark:bg-zinc-800"
             aria-label="{{ __('Pagination navigation') }}"

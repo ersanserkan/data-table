@@ -52,7 +52,7 @@
     </div>
 </flux:modal>
 
-{{-- Confirmation shared by every bulk action that asks for one --}}
+{{-- Confirmation shared by every bulk and row action that asks for one --}}
 <flux:modal name="data-table-confirm" :closable="false" class="w-full max-w-md p-0!">
     <div class="{{ $header }}">
         <flux:heading x-text="pending.title"></flux:heading>
@@ -63,11 +63,13 @@
     </div>
 
     <div class="{{ $body }}">
-        <span x-text="count"></span> {{ __('selected.') }} <span x-text="pending.message"></span>
+        <span x-show="pending.record === null"><span x-text="count"></span> {{ __('selected.') }}</span>
+        <span x-show="pending.record !== null" class="font-semibold" x-text="pending.recordTitle + '.'"></span>
+        <span x-text="pending.message"></span>
     </div>
 
     <div class="{{ $footer }}">
         <flux:modal.close><flux:button variant="filled" size="sm">{{ __('Cancel') }}</flux:button></flux:modal.close>
-        <flux:button size="sm" variant="danger" x-on:click="$wire.runBulkAction(pending.key)">{{ __('Confirm') }}</flux:button>
+        <flux:button size="sm" variant="danger" x-on:click="confirmPending()">{{ __('Confirm') }}</flux:button>
     </div>
 </flux:modal>

@@ -21,6 +21,12 @@ use Livewire\Component;
  * @property list<string> $orderedColumns
  * @property string $currentSort
  * @property string $currentDirection
+ * @property string $currentMatch
+ * @property string $currentGroup
+ * @property string $currentDensity
+ * @property array<string, int> $currentWidths
+ * @property array<string, int> $groupCounts
+ * @property array<string, string> $summaries
  * @property int $pageSize
  * @property Collection<int, DataTableView> $viewRecords
  * @property Collection<int, DataTableView> $savedViews

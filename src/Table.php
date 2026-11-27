@@ -2,6 +2,7 @@
 
 namespace ErsanSerkan\DataTable;
 
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -12,17 +13,34 @@ final class Table
     /** @var array<string, Column> */
     public array $columns = [];
 
+    /** @var array<string, Column> Columns that are only written to exported files. */
+    public array $exportOnlyColumns = [];
+
+    /** @var list<string> The sort keys of columns the user may not see. */
+    private array $hiddenSortKeys = [];
+
     /** @var array<string, Filter> */
     public array $filters = [];
 
     /** @var array<string, Sort> */
     public array $sorts = [];
 
+    /** @var array<string, Group> */
+    public array $groups = [];
+
+    public string $defaultGroup = '';
+
+    /** @var 'compact'|'default'|'comfortable' */
+    public string $defaultDensity = 'default';
+
     /** @var array<string, Toggle> */
     public array $toggles = [];
 
     /** @var array<string, BulkAction> */
     public array $bulkActions = [];
+
+    /** @var array<string, RowAction> */
+    public array $rowActions = [];
 
     /** @var array<string, array{label: string, filters: array<string, array{operator: string, values: list<string>}>}> */
     public array $presetViews = [];
@@ -39,6 +57,15 @@ final class Table
 
     public ?string $recordAction = null;
 
+    public ?string $exportName = null;
+
+    public bool $hasViewCounts = false;
+
+    public bool $isInfinite = false;
+
+    /** Counting stops at this many records, and the view then shows the number followed by a plus. */
+    public ?int $viewCountLimit = null;
+
     public string $recordLabel = 'record|records';
 
     public string $searchPlaceholder = 'Search';
@@ -49,6 +76,15 @@ final class Table
     private function __construct(public readonly string $key, private readonly Builder $query)
     {
         $this->primaryColumn = Column::make($query->getModel()->getKeyName());
+
+        // The app's configuration sets the defaults, and the table's own methods override them.
+        $this->perPageOptions((array) config('data-table.per_page_options', $this->perPageOptions));
+
+        $density = config('data-table.density');
+
+        if (in_array($density, ['compact', 'default', 'comfortable'], true)) {
+            $this->defaultDensity = $density;
+        }
     }
 
     /**
@@ -76,7 +112,15 @@ final class Table
      */
     public function columns(array $columns): self
     {
-        $this->columns = collect($columns)->keyBy('key')->all();
+        [$visible, $hidden] = collect($columns)->keyBy('key')->partition(fn (Column $column): bool => $column->isVisible());
+        [$exportOnly, $shown] = $visible->partition(fn (Column $column): bool => $column->isExportOnly);
+
+        $this->columns = $shown->all();
+        $this->exportOnlyColumns = $exportOnly->all();
+
+        // A column the user may not see cannot be sorted by either.
+        $this->hiddenSortKeys = array_values(array_filter($hidden->map(fn (Column $column): ?string => $column->sortKey)->all()));
+        $this->sorts = array_diff_key($this->sorts, array_flip($this->hiddenSortKeys));
 
         return $this;
     }
@@ -86,7 +130,7 @@ final class Table
      */
     public function filters(array $filters): self
     {
-        $this->filters = collect($filters)->keyBy('key')->all();
+        $this->filters = collect($filters)->filter(fn (Filter $filter): bool => $filter->isVisible())->keyBy('key')->all();
 
         return $this;
     }
@@ -96,7 +140,10 @@ final class Table
      */
     public function sorts(array $sorts): self
     {
-        $this->sorts = collect($sorts)->keyBy('key')->all();
+        $this->sorts = collect($sorts)
+            ->filter(fn (Sort $sort): bool => $sort->isVisible() && ! in_array($sort->key, $this->hiddenSortKeys, true))
+            ->keyBy('key')
+            ->all();
         $this->defaultSort = $this->defaultSort ?: (string) array_key_first($this->sorts);
 
         return $this;
@@ -106,6 +153,40 @@ final class Table
     {
         $this->defaultSort = $key;
         $this->defaultDirection = $direction === 'asc' ? 'asc' : 'desc';
+
+        return $this;
+    }
+
+    /**
+     * Set the ways the user can group the records under headings.
+     *
+     * @param  list<Group>  $groups
+     */
+    public function groups(array $groups): self
+    {
+        $this->groups = collect($groups)->keyBy('key')->all();
+
+        return $this;
+    }
+
+    /**
+     * Group the records by the group with the given key until the user picks another.
+     */
+    public function defaultGroup(string $key): self
+    {
+        $this->defaultGroup = $key;
+
+        return $this;
+    }
+
+    /**
+     * Set how tall the rows are until the user picks another density.
+     *
+     * @param  'compact'|'default'|'comfortable'  $density
+     */
+    public function defaultDensity(string $density): self
+    {
+        $this->defaultDensity = $density;
 
         return $this;
     }
@@ -125,7 +206,19 @@ final class Table
      */
     public function bulkActions(array $bulkActions): self
     {
-        $this->bulkActions = collect($bulkActions)->keyBy('key')->all();
+        $this->bulkActions = collect($bulkActions)->filter(fn (BulkAction $action): bool => $action->isVisible())->keyBy('key')->all();
+
+        return $this;
+    }
+
+    /**
+     * Set the actions offered for a single record, at the end of its row.
+     *
+     * @param  list<RowAction>  $rowActions
+     */
+    public function rowActions(array $rowActions): self
+    {
+        $this->rowActions = collect($rowActions)->keyBy('key')->all();
 
         return $this;
     }
@@ -159,13 +252,73 @@ final class Table
     }
 
     /**
-     * @param  list<int>  $options
+     * @param  array<array-key, mixed>  $options  Positive page sizes; anything else is ignored.
      */
     public function perPageOptions(array $options): self
     {
-        $this->perPageOptions = array_values(array_filter($options, fn (int $option): bool => $option > 0)) ?: [50];
+        $this->perPageOptions = array_values(array_filter(
+            array_map(fn (mixed $option): int => is_numeric($option) ? (int) $option : 0, $options),
+            fn (int $option): bool => $option > 0,
+        )) ?: [50];
 
         return $this;
+    }
+
+    /**
+     * Load more records as the user scrolls down, instead of splitting them over pages.
+     * Everything loaded stays on the page, so this suits lists of a few hundred records.
+     */
+    public function infiniteScroll(): self
+    {
+        $this->isInfinite = true;
+
+        return $this;
+    }
+
+    /**
+     * Show how many records each view holds, counted when the views menu opens.
+     * On a large table, give a limit so that counting stops there, e.g. "10,000+".
+     */
+    public function viewCounts(?int $limit = null): self
+    {
+        $limit ??= config('data-table.view_counts.limit');
+
+        $this->hasViewCounts = true;
+        $this->viewCountLimit = is_numeric($limit) && $limit > 0 ? (int) $limit : null;
+
+        return $this;
+    }
+
+    /**
+     * Let the user download the records as a CSV file named after the table, or after the given name.
+     * The callback can limit this to some users, e.g. with a permission check.
+     *
+     * @param  (Closure(): bool)|null  $visible
+     */
+    public function exportable(?string $name = null, ?Closure $visible = null): self
+    {
+        $this->exportName = $visible === null || $visible() ? $name ?? $this->key : null;
+
+        return $this;
+    }
+
+    /**
+     * Get the columns written to an exported file: the primary column, the given
+     * visible columns in their order, then the export only columns.
+     *
+     * @param  list<string>  $visibleColumns
+     * @return list<Column>
+     */
+    public function exportColumns(array $visibleColumns): array
+    {
+        return array_values(array_filter(
+            [
+                $this->primaryColumn,
+                ...array_map(fn (string $key): Column => $this->columns[$key], $visibleColumns),
+                ...array_values($this->exportOnlyColumns),
+            ],
+            fn (Column $column): bool => $column->isExported,
+        ));
     }
 
     /**
@@ -224,6 +377,16 @@ final class Table
     public function defaultColumns(): array
     {
         return array_keys(array_filter($this->columns, fn (Column $column): bool => $column->isVisibleByDefault));
+    }
+
+    /**
+     * Get the widths the columns start at, keyed by column. Columns that fit their content are left out.
+     *
+     * @return array<string, int>
+     */
+    public function defaultWidths(): array
+    {
+        return array_filter(array_map(fn (Column $column): ?int => $column->width, $this->columns));
     }
 
     public function defaultPerPage(): int

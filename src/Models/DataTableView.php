@@ -24,6 +24,16 @@ use Illuminate\Support\Carbon;
 class DataTableView extends Model
 {
     /**
+     * Get the table that holds the saved views, which the app can rename in its configuration.
+     */
+    public function getTable(): string
+    {
+        $table = config('data-table.views.table');
+
+        return is_string($table) && $table !== '' ? $table : 'data_table_views';
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
