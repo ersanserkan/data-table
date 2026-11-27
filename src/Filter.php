@@ -82,7 +82,7 @@ final class Filter
     }
 
     /**
-     * Compare the column with a date the user picks: on, after or before it.
+     * Compare the column with a date the user picks: on, after or before it, or between two dates.
      */
     public function date(): self
     {
@@ -104,7 +104,7 @@ final class Filter
     public function operators(): array
     {
         return $this->isDate()
-            ? ['after' => __('is after'), 'before' => __('is before'), 'on' => __('is on')]
+            ? ['after' => __('is after'), 'before' => __('is before'), 'on' => __('is on'), 'between' => __('is between')]
             : ['is' => __('is'), 'is_not' => __('is not')];
     }
 
@@ -165,7 +165,9 @@ final class Filter
         $isNegated = $operator === 'is_not';
 
         match ($this->type) {
-            'date' => $query->whereDate($column, ['after' => '>', 'before' => '<'][$operator] ?? '=', $values[0]),
+            'date' => $operator === 'between'
+                ? $query->whereDate($column, '>=', min($values))->whereDate($column, '<=', max($values))
+                : $query->whereDate($column, ['after' => '>', 'before' => '<'][$operator] ?? '=', $values[0]),
             'list' => $query->where(function (Builder $query) use ($column, $values, $isNegated): void {
                 foreach ($values as $value) {
                     $isNegated

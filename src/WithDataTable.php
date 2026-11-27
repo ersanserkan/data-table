@@ -413,11 +413,12 @@ trait WithDataTable
 
         $filters[$key]['operator'] = $operator;
 
-        $this->applyFilters($filters);
+        $this->applyFilters($this->normalizeFilters($filters));
     }
 
     /**
      * Set the date of a date filter, optionally with its operator. An empty date removes the filter.
+     * Two dates separated by a slash filter on the range between them, or on that day when they are the same.
      */
     public function setFilterDate(string $key, string $date, ?string $operator = null): void
     {
@@ -429,9 +430,17 @@ trait WithDataTable
 
         $filters = $this->activeFilters;
 
+        $isRange = str_contains($date, '/');
+        $dates = array_values(array_unique(explode('/', $date)));
+        $operator ??= $filters[$key]['operator'] ?? '';
+
         $filters[$key] = [
-            'operator' => $operator ?? $filters[$key]['operator'] ?? '',
-            'values' => [$date],
+            'operator' => match (true) {
+                $isRange => count($dates) === 1 ? 'on' : 'between',
+                $operator === 'between' => '',
+                default => $operator,
+            },
+            'values' => $dates,
         ];
 
         $this->applyFilters($this->normalizeFilters($filters));
@@ -807,23 +816,32 @@ trait WithDataTable
                 fn (mixed $value): bool => is_string($value) && $value !== '',
             )));
 
+            $operators = array_keys($filter->operators());
+            $operator = $filters[$key]['operator'] ?? null;
+            $operator = in_array($operator, $operators, true) ? $operator : $operators[0];
+
             if ($filter->isDate()) {
-                $values = array_slice(array_values(array_filter($values, $this->isDate(...))), 0, 1);
+                $values = array_values(array_filter($values, $this->isDate(...)));
+                sort($values);
+
+                // A range keeps its first and last day, every other operator compares with one date.
+                $values = match (true) {
+                    $values === [] => [],
+                    $operator === 'between' => [$values[0], $values[count($values) - 1]],
+                    default => [$values[0]],
+                };
             }
 
             if ($values === [] && ! $keepEmpty) {
                 continue;
             }
 
-            if (! $keepEmpty) {
+            if (! $keepEmpty && ! $filter->isDate()) {
                 sort($values);
             }
 
-            $operators = array_keys($filter->operators());
-            $operator = $filters[$key]['operator'] ?? null;
-
             $normalized[$key] = [
-                'operator' => in_array($operator, $operators, true) ? $operator : $operators[0],
+                'operator' => $operator,
                 'values' => $values,
             ];
         }

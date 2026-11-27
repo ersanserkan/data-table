@@ -94,6 +94,22 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        /**
+         * Send the date, or the "start/end" range, picked in a date filter to the server.
+         * A range only counts once both of its ends are picked.
+         */
+        setDate(key, value) {
+            if (value && typeof value === 'object') {
+                if (! value.start || ! value.end) {
+                    return;
+                }
+
+                value = `${value.start}/${value.end}`;
+            }
+
+            this.$wire.setFilterDate(key, value ?? '');
+        },
+
         showValues(key, row) {
             if (this.sub === key) {
                 return;

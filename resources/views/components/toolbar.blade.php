@@ -310,7 +310,7 @@
                     class="flex cursor-pointer items-center gap-1 px-1.5 outline-sky-600 hover:bg-zinc-100 focus-visible:outline-2 dark:hover:bg-zinc-700"
                 >
                     @if ($definition['isDate'])
-                        {{ Illuminate\Support\Carbon::parse($filter['values'][0])->format('M j, Y') }}
+                        {{ collect($filter['values'])->unique()->map(fn (string $date) => Illuminate\Support\Carbon::parse($date)->format('M j, Y'))->join(' – ') }}
                     @else
                         {{ collect($filter['values'])->take(3)->map(fn (string $value) => $definition['options'][$value] ?? $value)->join(', ') }}
                     @endif
@@ -398,16 +398,35 @@
 
             <div class="my-1.5 border-t border-zinc-200 dark:border-zinc-700"></div>
 
-            <label class="flex flex-col gap-1 px-2 pb-1.5">
-                <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Custom date') }}</span>
-                <input
-                    type="date"
-                    value="{{ $selectedValues[0] ?? '' }}"
-                    wire:key="filter-date-{{ $filterKey }}-{{ $selectedValues[0] ?? 'none' }}"
-                    wire:change="setFilterDate('{{ $filterKey }}', $event.target.value)"
-                    class="h-8 w-full rounded-lg border border-zinc-300 bg-white px-2 outline-sky-600 focus:outline-2 dark:border-zinc-600 dark:bg-zinc-900"
+            @php($isRange = ($activeFilters[$filterKey]['operator'] ?? null) === 'between' && $selectedValues !== [])
+            @php($rangeValue = $isRange ? $selectedValues[0].'/'.($selectedValues[1] ?? $selectedValues[0]) : '')
+            @php($dateValue = $isRange ? '' : ($selectedValues[0] ?? ''))
+
+            <div class="flex flex-col gap-1.5 px-2 pb-1.5">
+                <flux:date-picker
+                    size="sm"
+                    selectable-header
+                    with-today
+                    value="{{ $dateValue }}"
+                    wire:key="filter-date-{{ $filterKey }}-{{ $dateValue ?: 'none' }}"
+                    x-on:change="setDate('{{ $filterKey }}', $event.target.value)"
+                    :placeholder="__('Custom date')"
                 />
-            </label>
+
+                <flux:date-picker
+                    mode="range"
+                    size="sm"
+                    months="1"
+                    selectable-header
+                    with-today
+                    with-presets
+                    presets="today yesterday last7Days last30Days thisMonth lastMonth yearToDate"
+                    value="{{ $rangeValue }}"
+                    wire:key="filter-range-{{ $filterKey }}-{{ $rangeValue ?: 'none-'.$dateValue }}"
+                    x-on:change="setDate('{{ $filterKey }}', $event.target.value)"
+                    :placeholder="__('Custom range')"
+                />
+            </div>
         @else
             <input
                 type="text"
