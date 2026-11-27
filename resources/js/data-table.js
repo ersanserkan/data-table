@@ -90,7 +90,8 @@ document.addEventListener('alpine:init', () => {
             this.place();
 
             if (next === 'menu') {
-                Alpine.nextTick(() => this.$refs.menuSearch?.focus());
+                // The panel is only shown on the next frame, and a hidden field cannot take focus.
+                Alpine.nextTick(() => requestAnimationFrame(() => this.$refs.menuSearch?.focus()));
             }
         },
 
@@ -108,6 +109,15 @@ document.addEventListener('alpine:init', () => {
             }
 
             this.$wire.setFilterDate(key, value ?? '');
+        },
+
+        // Opens the values of a filter that has none yet, below the filter button, since such a
+        // filter has no chip of its own to hang the panel on.
+        pickValue(key) {
+            this.close();
+            this.open = key;
+            this.anchor = this.bar.querySelector('[data-filter-anchor="menu"]');
+            this.place();
         },
 
         showValues(key, row) {
@@ -174,6 +184,65 @@ document.addEventListener('alpine:init', () => {
     Alpine.data('dataTableFilterBar', filterBar);
 
     /**
+     * The options of a filter that are searched on the server. Nothing is loaded until the panel is
+     * first shown. The chosen values always lead the list, whether or not the search finds them.
+     */
+    Alpine.data('dataTableFilterOptions', (key) => ({
+        key,
+        query: '',
+        found: [],
+        labels: {},
+        hasMore: false,
+        isLoaded: false,
+        isSearching: false,
+        searches: 0,
+
+        // The labels of the chosen values are rendered by the server, which knows them all.
+        get chosen() {
+            const chosen = JSON.parse(this.$el.dataset.chosen || '{}');
+            const values = (this.$wire.filters?.[this.key]?.values ?? []).map(String);
+
+            return values.map((value) => ({ value, label: chosen[value] ?? this.labels[value] ?? value }));
+        },
+
+        get rows() {
+            return [...this.chosen, ...this.found.filter((option) => ! this.isChosen(option.value))];
+        },
+
+        isChosen(value) {
+            return (this.$wire.filters?.[this.key]?.values ?? []).map(String).includes(String(value));
+        },
+
+        load() {
+            if (! this.isLoaded && ! this.isSearching) {
+                this.search();
+            }
+        },
+
+        async search() {
+            const search = ++this.searches;
+
+            this.isSearching = true;
+
+            const result = await this.$wire.searchFilterOptions(this.key, this.query);
+
+            // A slower, older search must not replace the result of a newer one.
+            if (search !== this.searches) {
+                return;
+            }
+
+            this.found = result.options;
+            this.hasMore = result.hasMore;
+            this.isLoaded = true;
+            this.isSearching = false;
+
+            result.options.forEach((option) => {
+                this.labels[option.value] = option.label;
+            });
+        },
+    }));
+
+    /**
      * A cell of `<x-data-table>` whose value is edited in place. Enter or leaving the field
      * saves, Escape gives up, and a value the server refuses keeps the field open with its error.
      */
@@ -188,10 +257,11 @@ document.addEventListener('alpine:init', () => {
             this.error = '';
             this.editing = true;
 
-            this.$nextTick(() => {
+            // The field is only shown on the next frame, and a hidden field cannot take focus.
+            this.$nextTick(() => requestAnimationFrame(() => {
                 this.$refs.field.focus();
                 this.$refs.field.select?.();
-            });
+            }));
         },
 
         cancel() {
@@ -238,7 +308,7 @@ document.addEventListener('alpine:init', () => {
         table: null,
         lastToggledIndex: null,
         collapsedGroups: [],
-        pending: { key: '', record: null, recordTitle: '', title: '', message: '' },
+        pending: { key: '', scope: 'bulk', record: null, recordTitle: '', title: '', message: '' },
 
         stopPinningHeader: null,
 
@@ -254,12 +324,33 @@ document.addEventListener('alpine:init', () => {
                 }
             });
 
+            // The "Undo" button of a notification says which table it belongs to.
+            const undo = (event) => {
+                if (event.detail?.table === this.table.dataset.tableKey) {
+                    this.$wire.undoLast(event.detail.token);
+                }
+            };
+
+            // The scrollbar at the bottom of the window and the table's own move each other.
+            const wrapper = this.table.querySelector(':scope > [data-table-scroll]');
+            const scrollbar = this.table.querySelector(':scope > [data-table-scrollbar]');
+            const follow = (from, to) => () => {
+                if (to && Math.abs(to.scrollLeft - from.scrollLeft) > 1) {
+                    to.scrollLeft = from.scrollLeft;
+                }
+            };
+
+            wrapper?.addEventListener('scroll', follow(wrapper, scrollbar), { passive: true });
+            scrollbar?.addEventListener('scroll', follow(scrollbar, wrapper), { passive: true });
+
             window.addEventListener('scroll', pin, { passive: true });
             window.addEventListener('resize', pin);
+            window.addEventListener('data-table-undo', undo);
 
             this.stopPinningHeader = () => {
                 window.removeEventListener('scroll', pin);
                 window.removeEventListener('resize', pin);
+                window.removeEventListener('data-table-undo', undo);
                 stopFollowingUpdates();
             };
 
@@ -271,7 +362,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         // Shifts the column headers by how far the table has scrolled above the window, and never
-        // past the end of the table.
+        // past the end of the table. Also records how wide the visible part of the table is.
         pinHeader() {
             const wrapper = this.table.querySelector(':scope > [data-table-scroll]');
             const header = wrapper?.querySelector('thead');
@@ -284,6 +375,30 @@ document.addEventListener('alpine:init', () => {
             const shift = Math.min(Math.max(0, -top), Math.max(0, height - header.offsetHeight));
 
             wrapper.style.setProperty('--data-table-head', `${Math.round(shift)}px`);
+            // The details of an open row are as wide as what is visible of the table.
+            wrapper.style.setProperty('--data-table-width', `${wrapper.clientWidth}px`);
+
+            this.placeScrollbar(wrapper);
+        },
+
+        // Shows the scrollbar at the bottom of the window while the table is wider than its space
+        // and its own scrollbar is below the window, and makes it as long as the table is wide.
+        placeScrollbar(wrapper) {
+            const scrollbar = this.table.querySelector(':scope > [data-table-scrollbar]');
+
+            if (! scrollbar) {
+                return;
+            }
+
+            const { top, bottom } = wrapper.getBoundingClientRect();
+            const isNeeded = wrapper.scrollWidth > wrapper.clientWidth + 1 && bottom > window.innerHeight && top < window.innerHeight;
+
+            scrollbar.style.display = isNeeded ? '' : 'none';
+
+            if (isNeeded) {
+                scrollbar.firstElementChild.style.width = `${wrapper.scrollWidth}px`;
+                scrollbar.scrollLeft = wrapper.scrollLeft;
+            }
         },
 
         // Folded groups are only remembered until the page is left.
@@ -423,29 +538,42 @@ document.addEventListener('alpine:init', () => {
         // or asking for confirmation when it has one. Actions that link somewhere just navigate.
         runAction(element) {
             const { key, record = null, recordTitle = '', modal, confirmTitle, confirmMessage } = element.dataset;
+            // An action is for the selected rows, for one row, for the table as a whole, or for the trash.
+            const scope = element.dataset.scope ?? (record !== null ? 'row' : 'bulk');
 
             if (element.hasAttribute('href')) {
                 return;
             }
 
-            if (modal) {
+            if (element.dataset.form) {
+                // The server opens the form, with its fields at their starting values.
+                this.$wire.openActionForm(scope, key, record);
+            } else if (modal) {
                 window.Flux.modal(modal).show();
             } else if (confirmTitle) {
-                this.pending = { key, record, recordTitle, title: confirmTitle, message: confirmMessage };
+                this.pending = { key, scope, record, recordTitle, title: confirmTitle, message: confirmMessage };
                 window.Flux.modal('data-table-confirm').show();
             } else {
-                this.run(key, record);
+                this.run(key, scope, record);
             }
         },
 
         confirmPending() {
             window.Flux.modal('data-table-confirm').close();
 
-            this.run(this.pending.key, this.pending.record);
+            this.run(this.pending.key, this.pending.scope, this.pending.record);
         },
 
-        run(key, record = null) {
-            record === null ? this.$wire.runBulkAction(key) : this.$wire.runRowAction(key, record);
+        run(key, scope, record = null) {
+            if (scope === 'row') {
+                this.$wire.runRowAction(key, record);
+            } else if (scope === 'header') {
+                this.$wire.runHeaderAction(key);
+            } else if (scope === 'trash') {
+                this.$wire.runTrashAction(key, record);
+            } else {
+                this.$wire.runBulkAction(key);
+            }
         },
     }));
 });

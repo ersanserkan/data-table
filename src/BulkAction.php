@@ -26,12 +26,15 @@ final class BulkAction
 
     public ?string $confirmMessage = null;
 
-    /** @var (Closure(Builder<covariant Model>): ?string)|null */
+    /** @var array<string, Field> */
+    public array $fields = [];
+
+    /** @var (Closure(Builder<covariant Model>, array<string, mixed>): ?string)|null */
     private ?Closure $action = null;
 
     private function __construct(public readonly string $key)
     {
-        $this->label = str($key)->headline()->lower()->ucfirst()->toString();
+        $this->label = Table::defaultLabel($key);
     }
 
     /**
@@ -97,7 +100,7 @@ final class BulkAction
     /**
      * Run the callback with a query for the selected records. A returned string is shown as a toast.
      *
-     * @param  Closure(Builder<covariant Model>): ?string  $action
+     * @param  Closure(Builder<covariant Model>, array<string, mixed>): ?string  $action  The second argument holds the values of the action's form.
      */
     public function action(Closure $action): self
     {
@@ -117,10 +120,29 @@ final class BulkAction
     }
 
     /**
-     * @param  Builder<covariant Model>  $query
+     * Ask the user to fill in a form before the action runs. The action then also receives the
+     * validated values, keyed by field.
+     *
+     * @param  list<Field>  $fields
      */
-    public function run(Builder $query): ?string
+    public function form(array $fields): self
     {
-        return $this->action ? ($this->action)($query) : null;
+        $this->fields = collect($fields)->keyBy('key')->all();
+
+        return $this;
+    }
+
+    public function hasForm(): bool
+    {
+        return $this->fields !== [];
+    }
+
+    /**
+     * @param  Builder<covariant Model>  $query
+     * @param  array<string, mixed>  $data
+     */
+    public function run(Builder $query, array $data = []): ?string
+    {
+        return $this->action ? ($this->action)($query, $data) : null;
     }
 }

@@ -17,10 +17,12 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed> $state
  * @property string|null $preset
  * @property bool $is_hidden
+ * @property bool $is_default
+ * @property int|null $position
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['user_id', 'table', 'name', 'state', 'preset', 'is_hidden'])]
+#[Fillable(['user_id', 'table', 'name', 'state', 'preset', 'is_hidden', 'is_default', 'position'])]
 class DataTableView extends Model
 {
     /**
@@ -43,6 +45,8 @@ class DataTableView extends Model
         return [
             'state' => 'array',
             'is_hidden' => 'boolean',
+            'is_default' => 'boolean',
+            'position' => 'integer',
         ];
     }
 

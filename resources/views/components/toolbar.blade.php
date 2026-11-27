@@ -4,6 +4,7 @@
     $view = $livewire->view;
     $viewLabels = $livewire->viewLabels;
     $currentViewLabel = $viewLabels[$view] ?? $viewLabels['all'];
+    $defaultViewKey = $livewire->defaultViewKey;
     $activeFilters = $livewire->activeFilters;
     $filterDefinitions = collect($table->filters)
         ->map(fn ($filter) => [
@@ -12,8 +13,12 @@
             'isDate' => $filter->isDate(),
             'isNumber' => $filter->isNumber(),
             'isText' => $filter->isText(),
+            'isSearchable' => $filter->isSearchable(),
             'operators' => $filter->operators(),
-            'options' => $table->filterOptions($filter->key),
+            // A filter that searches its options on the server only needs the labels of the chosen values here.
+            'options' => $filter->isSearchable()
+                ? $filter->labelsFor($table->query(), $activeFilters[$filter->key]['values'] ?? [])
+                : $table->filterOptions($filter->key),
         ])
         ->all();
     $appliedFilters = array_filter(
@@ -21,13 +26,7 @@
         fn (array $filter, string $key): bool => $filter['values'] !== [] || $table->filters[$key]->isValueless($filter['operator']),
         ARRAY_FILTER_USE_BOTH,
     );
-    $datePresets = [
-        __('Today') => ['on', today()->toDateString()],
-        __('Last 7 days') => ['after', today()->subDays(7)->toDateString()],
-        __('Last 30 days') => ['after', today()->subDays(30)->toDateString()],
-        __('Last 90 days') => ['after', today()->subDays(90)->toDateString()],
-        __('This year') => ['after', today()->startOfYear()->subDay()->toDateString()],
-    ];
+    $datePresets = ErsanSerkan\DataTable\Filter::datePresets();
     $visibleColumns = $livewire->visibleColumns;
     $currentSort = $livewire->currentSort;
     $currentDirection = $livewire->currentDirection;
@@ -46,8 +45,100 @@
     x-on:click.outside="close()"
     x-on:keydown.escape="close()"
 >
+{{-- Views as tabs, for a table that asks for them. A narrow screen keeps the menu below. --}}
+@if ($table->hasViewTabs)
+    <div
+        class="hidden items-center gap-1 border-b border-zinc-200 ps-2 pe-[3px] sm:flex dark:border-zinc-700"
+        {{-- The counts load once the page is drawn, and again after an action emptied them. --}}
+        @if ($table->hasViewCounts) x-effect="Object.keys($wire.viewCounts).length === 0 && $wire.loadViewCounts()" @endif
+    >
+        <div class="min-w-0 flex-1" x-effect="$wire.view; $nextTick(() => $el.querySelector('[data-selected]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))">
+            {{-- Flux looks for a tab's group and panel whenever the tabs change, so each view gets an empty one. --}}
+            <flux:tab.group>
+            <flux:tabs scrollable scrollable:fade scrollable:scrollbar="hide" aria-label="{{ __('Views') }}" wire:sort="reorderView">
+                @foreach ($viewLabels as $viewKey => $viewLabel)
+                    <flux:tab
+                        :name="'view-tab-'.$viewKey"
+                        :selected="$view === (string) $viewKey"
+                        :accent="false"
+                        wire:click="selectView('{{ $viewKey }}')"
+                        wire:key="view-tab-{{ $viewKey }}"
+                        wire:sort:item="{{ $viewKey }}"
+                    >
+                        <span class="max-w-40 truncate">{{ $viewLabel }}</span>
+
+                        @if ($defaultViewKey === (string) $viewKey)
+                            <flux:icon name="star" variant="micro" class="size-3.5 text-amber-500" aria-label="{{ __('Default view') }}" />
+                        @endif
+
+                        @isset($livewire->viewCounts[(string) $viewKey])
+                            <flux:badge size="sm" color="zinc" class="tabular-nums">{{ $livewire->viewCounts[(string) $viewKey] }}</flux:badge>
+                        @endisset
+                    </flux:tab>
+                @endforeach
+            </flux:tabs>
+
+            @foreach ($viewLabels as $viewKey => $viewLabel)
+                <flux:tab.panel wire:key="view-panel-{{ $viewKey }}" :name="'view-tab-'.$viewKey" class="hidden! p-0!" />
+            @endforeach
+            </flux:tab.group>
+        </div>
+
+        <flux:dropdown align="end">
+            <flux:button icon:variant="outline" size="sm" variant="ghost" class="!rounded-[10px]" icon="ellipsis-horizontal" aria-label="{{ __('View actions') }}" title="{{ __('View actions') }}" />
+
+            <flux:menu class="min-w-[11rem]">
+                @if ($livewire->isEditableView)
+                    <flux:menu.item
+                        icon="pencil"
+                        icon:variant="outline"
+                        data-name="{{ $currentViewLabel }}"
+                        x-on:click="$wire.viewName = $el.dataset.name; $flux.modal('data-table-rename-view').show()"
+                    >{{ __('Rename view') }}</flux:menu.item>
+                @endif
+
+                @if ($view !== 'all')
+                    <flux:menu.item
+                        icon="star"
+                        icon:variant="outline"
+                        wire:click="toggleDefaultView"
+                    >{{ $livewire->isOwnDefaultView() ? __('Remove default') : __('Set as default') }}</flux:menu.item>
+                @endif
+
+                <flux:menu.item
+                    icon="square-2-stack"
+                    icon:variant="outline"
+                    data-name="{{ __('Copy of :name', ['name' => $currentViewLabel]) }}"
+                    x-on:click="$wire.viewName = $el.dataset.name; $flux.modal('data-table-save-view').show()"
+                >{{ __('Duplicate view') }}</flux:menu.item>
+
+                @if ($livewire->isEditableView)
+                    <flux:menu.item
+                        icon="trash"
+                        icon:variant="outline"
+                        variant="danger"
+                        x-on:click="$flux.modal('data-table-delete-view').show()"
+                    >{{ __('Delete view') }}</flux:menu.item>
+                @endif
+            </flux:menu>
+        </flux:dropdown>
+
+        <flux:button
+            icon:variant="outline"
+            size="sm"
+            variant="ghost"
+            class="!rounded-[10px]"
+            icon="plus"
+            x-on:click="$wire.viewName = ''; $flux.modal('data-table-save-view').show()"
+            aria-label="{{ __('Save as new view') }}"
+            title="{{ __('Save as new view') }}"
+        />
+    </div>
+@endif
+
 <div class="flex items-center gap-1 px-[3px] py-0.5">
     {{-- The records of each view are only counted once the menu is opened. --}}
+    <div @class(['sm:hidden' => $table->hasViewTabs])>
     <flux:dropdown>
             <flux:button
                 icon:variant="outline"
@@ -62,13 +153,17 @@
             </flux:button>
         <flux:menu class="min-w-[14rem]">
 
-        <flux:menu.radio.group>
+        <flux:menu.radio.group wire:sort="reorderView">
             @foreach ($viewLabels as $viewKey => $viewLabel)
                 @php($isCurrentView = $view === (string) $viewKey)
 
-                <div wire:key="view-{{ $viewKey }}" class="flex items-center gap-1">
+                <div wire:key="view-{{ $viewKey }}" class="flex items-center gap-1" wire:sort:item="{{ $viewKey }}">
                     <flux:menu.radio class="min-w-0 flex-1" wire:click="selectView('{{ $viewKey }}')" :checked="$isCurrentView">
                         {{ $viewLabel }}
+
+                        @if ($defaultViewKey === (string) $viewKey)
+                            <flux:icon name="star" variant="micro" class="ms-1 inline size-3.5 text-amber-500" aria-label="{{ __('Default view') }}" />
+                        @endif
 
                         @isset($livewire->viewCounts[(string) $viewKey])
                             <span class="ms-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-zinc-100 px-1.5 text-[11px] leading-none font-medium text-zinc-600 tabular-nums dark:bg-zinc-700 dark:text-zinc-300">{{ $livewire->viewCounts[(string) $viewKey] }}</span>
@@ -90,6 +185,14 @@
                                         data-name="{{ $viewLabel }}"
                                         x-on:click="$wire.viewName = $el.dataset.name; $flux.modal('data-table-rename-view').show()"
                                     >{{ __('Rename view') }}</flux:menu.item>
+                                @endif
+
+                                @if ($view !== 'all')
+                                    <flux:menu.item
+                                        icon="star"
+                                        icon:variant="outline"
+                                        wire:click="toggleDefaultView"
+                                    >{{ $livewire->isOwnDefaultView() ? __('Remove default') : __('Set as default') }}</flux:menu.item>
                                 @endif
 
                                 <flux:menu.item
@@ -116,31 +219,21 @@
         </flux:menu.radio.group>
     </flux:menu>
 </flux:dropdown>
-
-    <div class="group/search flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2">
-        <flux:icon name="magnifying-glass" class="size-4 text-zinc-500" />
-
-        <input
-            type="text"
-            x-ref="searchInput"
-            wire:model.live.debounce.300ms="search"
-            placeholder="{{ __($table->searchPlaceholder) }}"
-            aria-label="{{ __($table->searchPlaceholder) }}"
-            autocomplete="off"
-            class="h-8 min-w-0 flex-1 bg-transparent outline-none placeholder:text-zinc-500"
-        />
-
-        <button
-            type="button"
-            x-show="$wire.search"
-            x-cloak
-            x-on:click="$wire.set('search', ''); $refs.searchInput.focus()"
-            class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-500 opacity-0 outline-sky-600 group-focus-within/search:opacity-100 group-hover/search:opacity-100 hover:bg-zinc-200 hover:text-zinc-900 focus-visible:opacity-100 focus-visible:outline-2 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
-            aria-label="{{ __('Clear search') }}"
-        >
-            <flux:icon name="x-mark" class="size-3.5" />
-        </button>
     </div>
+
+    {{-- The search box sits flush in the toolbar: a Flux input without its own border, shadow or background. --}}
+    <flux:input
+        size="sm"
+        icon="magnifying-glass"
+        clearable
+        :loading="false"
+        wire:model.live.debounce.300ms="search"
+        placeholder="{{ __($table->searchPlaceholder) }}"
+        aria-label="{{ __($table->searchPlaceholder) }}"
+        autocomplete="off"
+        class="min-w-0 flex-1"
+        class:input="!border-transparent !bg-transparent !shadow-none"
+    />
 
     <div class="flex items-center gap-0.5">
         {{-- Reset and save come first so the filter and column buttons never move when they appear. --}}
@@ -288,6 +381,45 @@
                 </div>
             @endif
 
+            @if ($table->hasTrash)
+                @php($currentTrash = $livewire->currentTrash)
+                @php($trashLabels = ['hide' => __('Hide'), 'with' => __('Show'), 'only' => __('Only deleted')])
+
+                <div class="flex items-center gap-1.5 px-2 py-1">
+                    <span class="flex-1">{{ __('Deleted') }}</span>
+
+                    <flux:dropdown align="end">
+                        <button
+                            type="button"
+                            aria-haspopup="menu"
+                            class="flex h-7 min-w-28 cursor-pointer items-center justify-between gap-2 rounded-lg border border-zinc-300 bg-white px-2 font-medium outline-sky-600 hover:bg-zinc-50 focus-visible:outline-2 dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+                        >
+                            {{ $trashLabels[$currentTrash] }}
+                            <flux:icon name="chevron-down" class="size-3.5 text-zinc-500" />
+                        </button>
+
+                        <flux:menu class="min-w-[11rem]">
+                            @foreach ($trashLabels as $trashKey => $trashLabel)
+                                <flux:menu.item
+                                    wire:key="trash-{{ $trashKey }}"
+                                    wire:click="setTrash('{{ $trashKey }}')"
+                                    role="menuitemradio"
+                                    aria-checked="{{ $currentTrash === $trashKey ? 'true' : 'false' }}"
+                                >
+                                    {{ $trashLabel }}
+
+                                    @if ($currentTrash === $trashKey)
+                                        <x-slot:suffix>
+                                            <flux:icon name="check" class="ms-auto size-4" />
+                                        </x-slot:suffix>
+                                    @endif
+                                </flux:menu.item>
+                            @endforeach
+                        </flux:menu>
+                    </flux:dropdown>
+                </div>
+            @endif
+
             @php($currentDensity = $livewire->currentDensity)
 
             <div class="flex items-center gap-1.5 px-2 py-1">
@@ -335,13 +467,19 @@
                         wire:sort:item="{{ $column }}"
                         @class([
                             'flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-700',
-                            'text-zinc-400 dark:text-zinc-500' => ! $isVisible,
+                            'text-zinc-400 dark:text-zinc-400' => ! $isVisible,
                         ])
                     >
                         <span wire:sort:handle class="cursor-grab text-zinc-400 active:cursor-grabbing">
                             <flux:icon name="grip-vertical" class="size-4" />
                         </span>
-                        <span class="flex-1 select-none">{{ $table->columns[$column]->label }}</span>
+                        <span class="min-w-0 flex-1 select-none">
+                            {{ $table->columns[$column]->label }}
+
+                            @if ($table->columns[$column]->description)
+                                <span class="block text-xs font-normal text-zinc-500 dark:text-zinc-400">{{ $table->columns[$column]->description }}</span>
+                            @endif
+                        </span>
                         <button
                             type="button"
                             wire:sort:ignore
@@ -356,6 +494,60 @@
             </div>
         </flux:popover>
     </flux:dropdown>
+
+        {{-- Actions for the table as a whole: the others in a menu, or as a button when there is only one, then the primary ones. --}}
+        @php($headerMenuActions = array_filter($table->headerActions, fn ($action) => ! $action->isPrimary))
+        @php($headerButtons = [...(count($headerMenuActions) === 1 ? $headerMenuActions : []), ...array_filter($table->headerActions, fn ($action) => $action->isPrimary)])
+
+        @if (count($headerMenuActions) > 1)
+            <flux:dropdown align="end">
+                <flux:button icon:variant="outline" size="sm" variant="ghost" class="!rounded-[10px]" icon="ellipsis-horizontal" aria-label="{{ __('More actions') }}" title="{{ __('More actions') }}" />
+
+                <flux:menu class="min-w-[12rem]">
+                    @foreach ($headerMenuActions as $action)
+                        @if ($action->hasSeparatorBefore && ! $loop->first)
+                            <flux:menu.separator />
+                        @endif
+
+                        <flux:menu.item
+                            wire:key="header-{{ $action->key }}"
+                            icon:variant="outline"
+                            :icon="$action->icon"
+                            :variant="$action->isDanger ? 'danger' : 'default'"
+                            :href="$action->url"
+                            data-scope="header"
+                            data-key="{{ $action->key }}"
+                            data-modal="{{ $action->modal }}"
+                            data-confirm-title="{{ $action->confirmTitle }}"
+                            data-confirm-message="{{ $action->confirmMessage }}"
+                            x-on:click="runAction($el)"
+                        >{{ $action->label }}</flux:menu.item>
+                    @endforeach
+                </flux:menu>
+            </flux:dropdown>
+        @endif
+
+        @foreach ($headerButtons as $action)
+            <flux:button
+                wire:key="header-{{ $action->key }}"
+                icon:variant="outline"
+                size="sm"
+                :variant="$action->isPrimary ? 'primary' : 'ghost'"
+                :icon="$action->icon"
+                :href="$action->url"
+                class="!rounded-[10px]"
+                data-scope="header"
+                data-key="{{ $action->key }}"
+                data-modal="{{ $action->modal }}"
+                data-confirm-title="{{ $action->confirmTitle }}"
+                data-confirm-message="{{ $action->confirmMessage }}"
+                x-on:click="runAction($el)"
+                title="{{ $action->label }}"
+            >
+                {{-- On a narrow screen only the icon is left, and the label moves to the tooltip. --}}
+                <span @class(['max-sm:sr-only' => $action->icon !== null])>{{ $action->label }}</span>
+            </flux:button>
+        @endforeach
     </div>
 </div>
 
@@ -424,10 +616,12 @@
 
                     <flux:menu class="min-w-[9rem]">
                         <flux:menu.radio.group>
+                            {{-- Going from "is empty" to an operator that takes a value opens the panel to pick one. --}}
                             @foreach ($definition['operators'] as $operator => $label)
                                 <flux:menu.radio
                                     wire:key="operator-{{ $filterKey }}-{{ $operator }}"
-                                    wire:click="setFilterOperator('{{ $filterKey }}', '{{ $operator }}')"
+                                    data-needs-value="{{ $filter['values'] === [] && ! $table->filters[$filterKey]->isValueless($operator) ? '1' : '' }}"
+                                    x-on:click="const needsValue = $el.dataset.needsValue; $wire.setFilterOperator('{{ $filterKey }}', '{{ $operator }}').then(() => needsValue && pickValue('{{ $filterKey }}'))"
                                     :checked="$filter['operator'] === $operator"
                                 >{{ $operatorLabel($operator, $label) }}</flux:menu.radio>
                             @endforeach
@@ -484,14 +678,15 @@
 
 {{-- The list of filters. Pointing at one opens its values beside it. --}}
 <div x-show="open === 'menu'" x-cloak wire:ignore.self data-filter-panel="menu" class="{{ $floatingPanel }} w-56">
-    <input
-        type="text"
+    <flux:input
+        size="sm"
+        icon="magnifying-glass"
         x-model="menuTerm"
         x-ref="menuSearch"
         placeholder="{{ __('Add filter...') }}"
         aria-label="{{ __('Add filter') }}"
         autocomplete="off"
-        class="mb-1 h-8 w-full border-b border-zinc-200 bg-transparent px-2 outline-none placeholder:text-zinc-500 dark:border-zinc-700"
+        class="mb-1.5"
     />
 
     @foreach ($filterDefinitions as $filterKey => $definition)
@@ -524,12 +719,12 @@
         class="{{ $floatingPanel }} w-60"
     >
         @if ($definition['isDate'])
-            {{-- A date filter offers a few ranges and a date of your own. --}}
-            @foreach ($datePresets as $presetLabel => [$presetOperator, $presetDate])
+            {{-- A date filter offers a few ranges, and a date or a range of your own. --}}
+            @foreach ($datePresets as $presetLabel => $presetRange)
                 <button
                     type="button"
                     wire:key="filter-preset-{{ $filterKey }}-{{ $loop->index }}"
-                    wire:click="setFilterDate('{{ $filterKey }}', '{{ $presetDate }}', '{{ $presetOperator }}')"
+                    wire:click="setFilterDate('{{ $filterKey }}', '{{ $presetRange }}')"
                     x-on:click="close()"
                     class="{{ $optionRow }}"
                 >{{ $presetLabel }}</button>
@@ -558,8 +753,6 @@
                     months="1"
                     selectable-header
                     with-today
-                    with-presets
-                    presets="today yesterday last7Days last30Days thisMonth lastMonth yearToDate"
                     value="{{ $rangeValue }}"
                     wire:key="filter-range-{{ $filterKey }}-{{ $rangeValue ?: 'none-'.$dateValue }}"
                     x-on:change="setDate('{{ $filterKey }}', $event.target.value)"
@@ -568,12 +761,19 @@
             </div>
         @elseif ($definition['isNumber'])
             {{-- A number filter compares with a number of your own, or with a range of them. --}}
-            @php($numberOperator = $selectedValues !== [] ? $activeFilters[$filterKey]['operator'] : array_key_first($definition['operators']))
+            @php($numberOperator = $activeFilters[$filterKey]['operator'] ?? array_key_first($definition['operators']))
 
             <form
                 wire:key="filter-number-{{ $filterKey }}-{{ $numberOperator }}-{{ implode('-', $selectedValues) ?: 'none' }}"
-                x-data="{ operator: {{ Js::from($numberOperator) }}, number: {{ Js::from($selectedValues[0] ?? '') }}, otherNumber: {{ Js::from($selectedValues[1] ?? '') }} }"
-                x-on:submit.prevent="$wire.setFilterNumber('{{ $filterKey }}', operator, String(number ?? ''), String(otherNumber ?? '')); close()"
+                x-data="{
+                    operator: {{ Js::from($numberOperator) }},
+                    number: {{ Js::from($selectedValues[0] ?? '') }},
+                    otherNumber: {{ Js::from($selectedValues[1] ?? '') }},
+                    get needsNumber() { return ! ['empty', 'not_empty'].includes(this.operator) },
+                }"
+                x-on:submit.prevent="needsNumber
+                    ? $wire.setFilterNumber('{{ $filterKey }}', operator, String(number ?? ''), String(otherNumber ?? ''))
+                    : $wire.setFilterEmpty('{{ $filterKey }}', operator); close()"
                 class="flex flex-col gap-1.5 p-1"
             >
                 <flux:select size="sm" x-model="operator" aria-label="{{ __('Comparison') }}">
@@ -582,7 +782,7 @@
                     @endforeach
                 </flux:select>
 
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1.5" x-show="needsNumber">
                     <flux:input
                         size="sm"
                         type="number"
@@ -604,7 +804,7 @@
                     size="sm"
                     variant="primary"
                     :loading="false"
-                    x-bind:disabled="String(number ?? '') === '' || (operator === 'between' && String(otherNumber ?? '') === '')"
+                    x-bind:disabled="needsNumber && (String(number ?? '') === '' || (operator === 'between' && String(otherNumber ?? '') === ''))"
                 >{{ __('Apply') }}</flux:button>
             </form>
         @elseif ($definition['isText'])
@@ -639,14 +839,68 @@
                     x-bind:disabled="needsText && text.trim() === ''"
                 >{{ __('Apply') }}</flux:button>
             </form>
+        @elseif ($definition['isSearchable'])
+            {{-- The options are searched on the server as the user types. The chosen ones always lead the list. --}}
+            <div
+                wire:key="filter-search-{{ $filterKey }}"
+                x-data="dataTableFilterOptions({{ Js::from($filterKey) }})"
+                x-effect="isShown({{ Js::from($filterKey) }}) && load()"
+                data-chosen="{{ json_encode($definition['options']) }}"
+            >
+                <flux:input
+                    size="sm"
+                    icon="magnifying-glass"
+                    x-model="query"
+                    x-on:input.debounce.300ms="search()"
+                    placeholder="{{ __('Filter...') }}"
+                    aria-label="{{ __('Search :filter', ['filter' => Str::lower($definition['label'])]) }}"
+                    autocomplete="off"
+                    class="mb-1.5"
+                />
+
+                <div class="max-h-64 overflow-y-auto" x-bind:class="isSearching && 'opacity-60'">
+                    <template x-for="option in rows" x-bind:key="option.value">
+                        <div class="group/value flex items-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700">
+                            <button
+                                type="button"
+                                role="checkbox"
+                                x-bind:aria-checked="isChosen(option.value) ? 'true' : 'false'"
+                                x-bind:aria-label="option.label"
+                                x-on:click="$wire.toggleFilterValue(key, option.value)"
+                                class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg outline-sky-600 focus-visible:outline-2"
+                            >
+                                <span
+                                    class="flex size-4 items-center justify-center rounded-[5px] border"
+                                    x-bind:class="isChosen(option.value)
+                                        ? 'border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900'
+                                        : 'border-zinc-400 opacity-0 group-hover/value:opacity-100 dark:border-zinc-500'"
+                                >
+                                    <flux:icon name="check" class="size-3" x-show="isChosen(option.value)" />
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                x-on:click="$wire.toggleFilterValue(key, option.value); close()"
+                                x-text="option.label"
+                                class="min-w-0 flex-1 cursor-pointer truncate rounded-lg py-1.5 pe-2 text-left outline-sky-600 focus-visible:outline-2"
+                            ></button>
+                        </div>
+                    </template>
+
+                    <p x-show="isLoaded && rows.length === 0" x-cloak class="px-2 py-1.5 text-zinc-500">{{ __('No options') }}</p>
+                    <p x-show="hasMore" x-cloak class="px-2 py-1.5 text-xs text-zinc-500">{{ __('Type to search for more') }}</p>
+                </div>
+            </div>
         @else
-            <input
-                type="text"
+            <flux:input
+                size="sm"
+                icon="magnifying-glass"
                 x-model="term"
                 placeholder="{{ __('Filter...') }}"
                 aria-label="{{ __('Search :filter', ['filter' => Str::lower($definition['label'])]) }}"
                 autocomplete="off"
-                class="mb-1 h-8 w-full border-b border-zinc-200 bg-transparent px-2 outline-none placeholder:text-zinc-500 dark:border-zinc-700"
+                class="mb-1.5"
             />
 
             <div class="max-h-64 overflow-y-auto">
@@ -689,6 +943,29 @@
                     <p class="px-2 py-1.5 text-zinc-500">{{ __('No options') }}</p>
                 @endforelse
             </div>
+        @endif
+
+        {{-- Filtering on having no value at all, for the panels that pick values. Text and number filters choose it as their operator. --}}
+        @if (isset($definition['operators']['empty']) && ! $definition['isText'] && ! $definition['isNumber'])
+            @php($activeOperator = isset($appliedFilters[$filterKey]) ? $activeFilters[$filterKey]['operator'] : null)
+
+            <div class="my-1.5 border-t border-zinc-200 dark:border-zinc-700"></div>
+
+            @foreach (['empty', 'not_empty'] as $emptyOperator)
+                <button
+                    type="button"
+                    wire:key="filter-empty-{{ $filterKey }}-{{ $emptyOperator }}"
+                    wire:click="setFilterEmpty('{{ $filterKey }}', '{{ $emptyOperator }}')"
+                    x-on:click="close()"
+                    class="{{ $optionRow }}"
+                >
+                    <span class="flex-1">{{ Str::ucfirst($definition['operators'][$emptyOperator]) }}</span>
+
+                    @if ($activeOperator === $emptyOperator)
+                        <flux:icon name="check" class="size-4" />
+                    @endif
+                </button>
+            @endforeach
         @endif
     </div>
 @endforeach

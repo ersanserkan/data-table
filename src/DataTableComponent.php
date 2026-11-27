@@ -22,6 +22,7 @@ use Livewire\Component;
  * @property string $currentSort
  * @property string $currentDirection
  * @property string $currentMatch
+ * @property string $currentTrash
  * @property string $currentGroup
  * @property string $currentDensity
  * @property array<string, int> $currentWidths
@@ -32,6 +33,8 @@ use Livewire\Component;
  * @property Collection<int, DataTableView> $savedViews
  * @property array<string, array{label: string, state: array<string, mixed>}> $presetViews
  * @property array<array-key, string> $viewLabels
+ * @property string $defaultViewKey
+ * @property array{summaries: array<string, string>, groupCounts: array<array-key, int>}|null $deferredTotals
  * @property bool $isEditableView
  * @property bool $isModified
  */

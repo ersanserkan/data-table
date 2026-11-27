@@ -15,7 +15,7 @@ final class Toggle
      */
     private function __construct(public readonly string $key, private readonly Closure $query)
     {
-        $this->label = str($key)->headline()->lower()->ucfirst()->toString();
+        $this->label = Table::defaultLabel($key);
     }
 
     /**

@@ -7,6 +7,7 @@ use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -14,16 +15,18 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Renderless;
 use Livewire\WithPagination;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Gives a Livewire component the state and actions of `<x-data-table>`:
  * search, filters, sorting, column management, pagination, row selection,
- * grouping, inline editing, row actions, bulk actions, CSV export and saved views. The component only describes its table.
+ * grouping, inline editing, rows that open, header, row and bulk actions, a trash, CSV export
+ * and saved views. The component only describes its table.
  *
  * @phpstan-type FilterState array<string, array{operator: string, values: list<string>}>
- * @phpstan-type ViewState array{search: string, filters: FilterState, match: string, sortBy: string, sortDirection: string, group: string, density: string, widths: array<string, int>, columns: list<string>, toggles: list<string>}
+ * @phpstan-type ViewState array{search: string, filters: FilterState, match: string, trash: string, sortBy: string, sortDirection: string, group: string, density: string, widths: array<string, int>, columns: list<string>, toggles: list<string>, perPage: int}
  */
 trait WithDataTable
 {
@@ -38,6 +41,9 @@ trait WithDataTable
 
     /** An empty value means records must match all filters, and "any" means at least one. */
     public string $match = '';
+
+    /** For a table with a trash: empty hides deleted records, "with" shows them too, "only" shows nothing else. */
+    public string $trash = '';
 
     /** An empty value means the default sort of the table. */
     public string $sortBy = '';
@@ -87,6 +93,28 @@ trait WithDataTable
     /** Whether a lazy table has moved on from its skeleton to the real table. */
     public bool $isReady = false;
 
+    /**
+     * The keys of the rows that are open to show their details.
+     *
+     * @var list<string>
+     */
+    public array $expanded = [];
+
+    /**
+     * The action whose form is open: whether it is a bulk or a row action, its key and, for a
+     * row action, the key of its record.
+     *
+     * @var array{scope: string, key: string, record: ?string}
+     */
+    public array $actionForm = ['scope' => '', 'key' => '', 'record' => null];
+
+    /**
+     * What the user typed into the open form, keyed by field.
+     *
+     * @var array<string, mixed>
+     */
+    public array $actionData = [];
+
     /** How many records infinite scrolling has loaded. Zero means the first page size. */
     public int $loaded = 0;
 
@@ -96,6 +124,16 @@ trait WithDataTable
      * @var array<string, string>
      */
     public array $viewCounts = [];
+
+    /**
+     * The summaries and group counts of a table that defers them, as they were last loaded.
+     *
+     * @var array{summaries: array<string, string>, groupCounts: array<array-key, int>}
+     */
+    public array $totals = ['summaries' => [], 'groupCounts' => []];
+
+    /** The results the loaded totals belong to. Empty while they are waiting to be loaded. */
+    public string $totalsFor = '';
 
     /**
      * Describe the table: its query, columns, filters, sorts and bulk actions.
@@ -115,6 +153,7 @@ trait WithDataTable
             'search' => ['as' => 'query'],
             'filters' => [],
             'match' => [],
+            'trash' => [],
             'sortBy' => ['as' => 'sort'],
             'sortDirection' => ['as' => 'direction'],
             'group' => [],
@@ -166,6 +205,23 @@ trait WithDataTable
     }
 
     /**
+     * Open a row to show its details, or close it again.
+     */
+    public function toggleExpanded(string $recordKey): void
+    {
+        if ($this->dataTable->expandView === null) {
+            return;
+        }
+
+        $expanded = array_values(array_filter($this->expanded, is_string(...)));
+
+        // Only the last hundred opened rows are kept, so the state cannot grow without end.
+        $this->expanded = in_array($recordKey, $expanded, true)
+            ? array_values(array_diff($expanded, [$recordKey]))
+            : array_slice([...$expanded, $recordKey], -100);
+    }
+
+    /**
      * Load the next batch of records, for a table that scrolls infinitely.
      */
     public function loadMore(): void
@@ -185,6 +241,7 @@ trait WithDataTable
     protected function backToStart(): void
     {
         $this->loaded = 0;
+        $this->expanded = [];
 
         $this->resetPage();
     }
@@ -207,6 +264,15 @@ trait WithDataTable
     public function currentMatch(): string
     {
         return $this->match === 'any' ? 'any' : 'all';
+    }
+
+    /**
+     * Get how deleted records are treated: "hide", "with" the others, or "only" them.
+     */
+    #[Computed]
+    public function currentTrash(): string
+    {
+        return $this->dataTable->hasTrash && in_array($this->trash, ['with', 'only'], true) ? $this->trash : 'hide';
     }
 
     /**
@@ -261,6 +327,70 @@ trait WithDataTable
         }
 
         return $counts;
+    }
+
+    /**
+     * Get the visible columns that have a summary.
+     *
+     * @return list<string>
+     */
+    public function summaryColumns(): array
+    {
+        return array_values(array_filter(
+            $this->visibleColumns,
+            fn (string $key): bool => $this->dataTable->columns[$key]->summary !== null,
+        ));
+    }
+
+    /**
+     * Get the loaded totals of a table that defers them, or null while they are still to be
+     * loaded for the results now shown. The browser asks for them as soon as it sees that.
+     *
+     * @return array{summaries: array<string, string>, groupCounts: array<array-key, int>}|null
+     */
+    #[Computed]
+    public function deferredTotals(): ?array
+    {
+        if ($this->totalsFor !== '' && $this->totalsFor === $this->totalsSignature()) {
+            return $this->totals;
+        }
+
+        $this->totalsFor = '';
+
+        return null;
+    }
+
+    /**
+     * Work out the summaries and group counts of a table that defers them.
+     */
+    public function loadTotals(): void
+    {
+        if (! $this->dataTable->defersSummaries) {
+            return;
+        }
+
+        $this->totals = ['summaries' => $this->summaries, 'groupCounts' => $this->groupCounts];
+        $this->totalsFor = $this->totalsSignature();
+
+        unset($this->deferredTotals);
+    }
+
+    /**
+     * Describe what the totals depend on: the results, the group and the summarised columns, but
+     * not the page or the sort.
+     */
+    protected function totalsSignature(): string
+    {
+        return md5(serialize([
+            $this->search,
+            $this->filters,
+            $this->currentMatch,
+            $this->currentTrash,
+            $this->toggles,
+            $this->currentGroup,
+            $this->summaryColumns(),
+            $this->showOnlySelected ? [$this->selectAllResults, $this->selectedKeys()] : null,
+        ]));
     }
 
     /**
@@ -413,7 +543,7 @@ trait WithDataTable
                 'state' => $this->normalizeState(
                     $record !== null && $record->state !== []
                         ? $record->state
-                        : [...$this->defaultState(), 'filters' => $preset['filters']],
+                        : [...$this->defaultState(), 'filters' => $preset['filters'], 'perPage' => $preset['perPage']],
                 ),
             ];
         }
@@ -422,16 +552,119 @@ trait WithDataTable
     }
 
     /**
-     * Get the labels of the built-in and saved views keyed by view key.
+     * Get the labels of the built-in and saved views keyed by view key: "All" first, then the
+     * others where the user dragged them, and the ones never dragged in their own order.
      *
      * @return array<array-key, string>
      */
     #[Computed]
     public function viewLabels(): array
     {
-        return ['all' => __('All')]
-            + array_map(fn (array $view): string => $view['label'], $this->presetViews)
+        $labels = array_map(fn (array $view): string => $view['label'], $this->presetViews)
             + $this->savedViews->pluck('name', 'id')->all();
+
+        $positions = [];
+        $index = 0;
+
+        foreach ($labels as $key => $label) {
+            $record = is_int($key)
+                ? $this->savedViews->firstWhere('id', $key)
+                : $this->viewRecords->firstWhere('preset', $key);
+
+            // A view that was never dragged keeps its place behind the ones that were.
+            $positions[$key] = [$record->position ?? PHP_INT_MAX, $index++];
+        }
+
+        uksort($labels, fn (int|string $a, int|string $b): int => $positions[$a] <=> $positions[$b]);
+
+        return ['all' => __('All')] + $labels;
+    }
+
+    /**
+     * Get the key of the view the table opens with for this user: the one the user chose, else
+     * the table's own default, else none.
+     */
+    #[Computed]
+    public function defaultViewKey(): string
+    {
+        $record = $this->viewRecords->firstWhere('is_default', true);
+        $key = $record === null ? $this->dataTable->defaultView : (string) ($record->preset ?? $record->id);
+
+        return $key !== 'all' && array_key_exists($key, $this->viewLabels) ? $key : '';
+    }
+
+    /**
+     * Open the table with the default view, unless the address already says what to show.
+     */
+    public function mountWithDataTable(): void
+    {
+        $names = array_map(fn (array $options, string $property): string => (string) ($options['as'] ?? $property), $this->queryStringWithDataTable(), array_keys($this->queryStringWithDataTable()));
+
+        if (array_intersect([...$names, 'page'], array_keys(request()->query())) !== [] || $this->defaultViewKey === '') {
+            return;
+        }
+
+        $this->selectView($this->defaultViewKey);
+    }
+
+    /**
+     * Whether the selected view is the one this user chose to open the table with.
+     */
+    public function isOwnDefaultView(): bool
+    {
+        $record = $this->viewRecords->firstWhere('is_default', true);
+
+        return $record !== null && (string) ($record->preset ?? $record->id) === $this->view;
+    }
+
+    /**
+     * Make the selected view the one the table opens with for this user, or stop it being that.
+     */
+    public function toggleDefaultView(): void
+    {
+        $wasDefault = $this->isOwnDefaultView();
+
+        $this->viewModel()::query()
+            ->where('user_id', Auth::id())
+            ->where('table', $this->dataTable->key)
+            ->update(['is_default' => false]);
+
+        unset($this->viewRecords);
+
+        if (! $wasDefault && isset($this->presetViews[$this->view])) {
+            $this->customisePreset($this->view, ['is_default' => true]);
+        } elseif (! $wasDefault) {
+            $this->currentSavedView()?->update(['is_default' => true]);
+        }
+
+        $this->forgetViews();
+    }
+
+    /**
+     * Move a view to a new place among the views, counting from zero. "All" holds the first place
+     * and stays there.
+     */
+    public function reorderView(string $view, int $position): void
+    {
+        $keys = array_map(strval(...), array_values(array_diff(array_keys($this->viewLabels), ['all'])));
+
+        if (! in_array($view, $keys, true)) {
+            return;
+        }
+
+        $keys = array_values(array_diff($keys, [$view]));
+
+        array_splice($keys, max(0, min($position - 1, count($keys))), 0, [$view]);
+
+        foreach ($keys as $index => $key) {
+            if (isset($this->presetViews[$key])) {
+                $this->customisePreset($key, ['position' => $index]);
+            } else {
+                $this->savedViews->firstWhere('id', (int) $key)?->update(['position' => $index]);
+            }
+        }
+
+        $this->forgetViews();
     }
 
     /**
@@ -531,6 +764,84 @@ trait WithDataTable
     }
 
     /**
+     * Hide deleted records, show them with the others, or show only them.
+     */
+    public function setTrash(string $trash): void
+    {
+        if (! $this->dataTable->hasTrash || ! in_array($trash, ['hide', 'with', 'only'], true)) {
+            return;
+        }
+
+        $this->trash = $trash === 'hide' ? '' : $trash;
+
+        unset($this->currentTrash, $this->records, $this->summaries, $this->groupCounts, $this->isModified);
+
+        $this->clearSelection();
+        $this->backToStart();
+    }
+
+    /**
+     * Restore deleted records, or delete them for good: the given one, or else the selected ones.
+     * Only records in the trash are touched, and deleting for good must be allowed by the table.
+     */
+    public function runTrashAction(string $action, ?string $recordKey = null): void
+    {
+        $table = $this->dataTable;
+
+        if (! $table->hasTrash || ! in_array($action, ['restore', 'forceDelete'], true)) {
+            return;
+        }
+
+        if ($action === 'forceDelete' && ! $table->canForceDelete()) {
+            return;
+        }
+
+        $query = $recordKey === null
+            ? $this->selectedQuery(trashed: true)
+            : $this->trashAwareQuery()->whereKey($recordKey)->whereNotNull($table->deletedAtColumn);
+
+        $count = 0;
+        $restored = [];
+
+        // One at a time, so that the model's own events and cleanup run for every record.
+        foreach ($query->lazyById(200) as $record) {
+            if ($action === 'forceDelete') {
+                $record->forceDelete();
+            } elseif (method_exists($record, 'restore')) {
+                $record->restore();
+                $restored[(string) $record->getKey()] = true;
+            }
+
+            $count++;
+        }
+
+        unset($this->records, $this->summaries, $this->groupCounts, $this->deferredTotals);
+
+        $this->totalsFor = '';
+
+        $this->forgetViewCounts();
+        $this->clearSelection();
+
+        if ($this->records->isEmpty()) {
+            $this->backToStart();
+
+            unset($this->records);
+        }
+
+        Flux::modals()->close();
+
+        if ($count > 0 && $action === 'forceDelete') {
+            Flux::toast(trans_choice(':count record deleted forever|:count records deleted forever', $count));
+        } elseif ($count > 0) {
+            Flux::toast(
+                trans_choice(':count record restored|:count records restored', $count),
+                duration: 8000,
+                action: $count <= 1000 ? $this->offerUndo(['type' => 'restore', 'changes' => $restored]) : null,
+            );
+        }
+    }
+
+    /**
      * Make the rows compact, default or comfortable.
      */
     public function setDensity(string $density): void
@@ -627,9 +938,9 @@ trait WithDataTable
             return;
         }
 
-        $this->perPage = $perPage;
+        $this->perPage = $perPage === $this->dataTable->defaultPerPage() ? 0 : $perPage;
 
-        unset($this->pageSize);
+        unset($this->pageSize, $this->isModified);
 
         $this->backToStart();
     }
@@ -639,7 +950,14 @@ trait WithDataTable
      */
     public function toggleFilterValue(string $key, string $value): void
     {
-        if (! array_key_exists($value, $this->dataTable->filterOptions($key))) {
+        $filter = $this->dataTable->filters[$key] ?? null;
+
+        // A filter whose options are searched on the server only looks up the one value.
+        $offered = $filter?->isSearchable()
+            ? $filter->labelsFor($this->dataTable->query(), [$value])
+            : $this->dataTable->filterOptions($key);
+
+        if (! array_key_exists($value, $offered)) {
             return;
         }
 
@@ -657,6 +975,31 @@ trait WithDataTable
     }
 
     /**
+     * Search the options of a filter that loads them from the server. One more than the limit is
+     * read, to tell whether there is more to find.
+     *
+     * @return array{options: list<array{value: string, label: string}>, hasMore: bool}
+     */
+    #[Renderless]
+    public function searchFilterOptions(string $key, string $term = ''): array
+    {
+        $filter = $this->dataTable->filters[$key] ?? null;
+
+        if (! $filter?->isSearchable()) {
+            return ['options' => [], 'hasMore' => false];
+        }
+
+        $found = $filter->searchOptions($this->dataTable->query(), $term, $filter->searchLimit + 1);
+        $options = [];
+
+        foreach (array_slice($found, 0, $filter->searchLimit, preserve_keys: true) as $value => $label) {
+            $options[] = ['value' => (string) $value, 'label' => $label];
+        }
+
+        return ['options' => $options, 'hasMore' => count($found) > $filter->searchLimit];
+    }
+
+    /**
      * Change the operator of an applied filter, e.g. from "is" to "is not".
      */
     public function setFilterOperator(string $key, string $operator): void
@@ -668,6 +1011,30 @@ trait WithDataTable
         }
 
         $filters[$key]['operator'] = $operator;
+
+        $normalized = $this->normalizeFilters($filters);
+
+        // Coming from "is empty" there is no value yet. The operator is remembered, unapplied,
+        // until the user picks one in the filter's panel.
+        $normalized[$key] ??= ['operator' => $operator, 'values' => []];
+
+        $this->applyFilters($normalized);
+    }
+
+    /**
+     * Filter on the records without a value, or on those with one.
+     */
+    public function setFilterEmpty(string $key, string $operator): void
+    {
+        $filter = $this->dataTable->filters[$key] ?? null;
+
+        if (! $filter?->isValueless($operator)) {
+            return;
+        }
+
+        $filters = $this->activeFilters;
+
+        $filters[$key] = ['operator' => $operator, 'values' => []];
 
         $this->applyFilters($this->normalizeFilters($filters));
     }
@@ -859,7 +1226,7 @@ trait WithDataTable
         }
 
         if (isset($this->presetViews[$this->view])) {
-            $this->customisePreset($this->view, ['is_hidden' => true, 'name' => '__hidden_'.$this->view]);
+            $this->customisePreset($this->view, ['is_hidden' => true, 'is_default' => false, 'name' => '__hidden_'.$this->view]);
         } else {
             $this->currentSavedView()?->delete();
         }
@@ -893,7 +1260,7 @@ trait WithDataTable
                 continue;
             }
 
-            $key = implode(':', ['data-table', $table->key, 'count', $version, Auth::id(), $limit, md5(serialize([$state['search'], $state['filters'], $state['match'], $state['toggles']]))]);
+            $key = implode(':', ['data-table', $table->key, 'count', $version, Auth::id(), $limit, md5(serialize([$state['search'], $state['filters'], $state['match'], $state['trash'], $state['toggles']]))]);
 
             $count = Cache::remember($key, max(0, (int) config('data-table.view_counts.cache_seconds', 30)), function () use ($state, $limit): int {
                 $records = $this->filteredQuery($state);
@@ -922,11 +1289,103 @@ trait WithDataTable
     {
         $action = $this->dataTable->bulkActions[$key] ?? null;
 
+        // An action with a form only runs through its form, once what was typed is valid.
+        if ($action === null || $action->hasForm()) {
+            return;
+        }
+
+        $this->performBulkAction($action);
+    }
+
+    /**
+     * Open the form of a bulk or row action, with its fields at their starting values.
+     */
+    public function openActionForm(string $scope, string $key, ?string $recordKey = null): void
+    {
+        $action = $this->actionWithForm($scope, $key, $recordKey);
+
         if ($action === null) {
             return;
         }
 
-        $message = $action->run($this->selectedQuery());
+        $this->actionForm = ['scope' => $scope, 'key' => $key, 'record' => $scope === 'row' ? $recordKey : null];
+        $this->actionData = array_map(fn (Field $field): mixed => $field->default, $action->fields);
+
+        $this->resetErrorBag();
+
+        Flux::modal('data-table-action-form')->show();
+    }
+
+    /**
+     * Check the open form against its fields' rules, then run its action with the values.
+     */
+    public function submitActionForm(): void
+    {
+        ['scope' => $scope, 'key' => $key, 'record' => $recordKey] = $this->actionForm;
+
+        $action = $this->actionWithForm($scope, $key, $recordKey);
+
+        if ($action === null) {
+            return;
+        }
+
+        $rules = [];
+        $labels = [];
+
+        foreach ($action->fields as $fieldKey => $field) {
+            $rules["actionData.{$fieldKey}"] = $field->resolveRules();
+            $labels["actionData.{$fieldKey}"] = Str::lower($field->label);
+        }
+
+        $data = $this->validate($rules, attributes: $labels)['actionData'] ?? [];
+
+        $this->actionForm = ['scope' => '', 'key' => '', 'record' => null];
+        $this->actionData = [];
+
+        if ($action instanceof BulkAction) {
+            $this->performBulkAction($action, $data);
+        } elseif ($record = $this->dataTable->query()->whereKey($recordKey)->first()) {
+            $this->performRowAction($action, $record, $data);
+        }
+
+        Flux::modals()->close();
+    }
+
+    /**
+     * Find a bulk or row action that has a form. A row action must also be offered for its record.
+     */
+    protected function actionWithForm(string $scope, string $key, ?string $recordKey): BulkAction|RowAction|null
+    {
+        $table = $this->dataTable;
+
+        $action = match ($scope) {
+            'bulk' => $table->bulkActions[$key] ?? null,
+            'row' => $table->rowActions[$key] ?? null,
+            default => null,
+        };
+
+        if ($action === null || ! $action->hasForm()) {
+            return null;
+        }
+
+        if ($action instanceof RowAction) {
+            $record = $recordKey === null ? null : $table->query()->whereKey($recordKey)->first();
+
+            return $record !== null && $action->isVisibleFor($record) ? $action : null;
+        }
+
+        return $action;
+    }
+
+    /**
+     * Run a bulk action on the selected records, then clear the selection.
+     *
+     * @param  array<string, mixed>  $data  The values of the action's form.
+     */
+    protected function performBulkAction(BulkAction $action, array $data = []): void
+    {
+        // The table's own actions leave the trash alone; it has its own actions.
+        $message = $action->run($this->selectedQuery(), $data);
 
         unset($this->records);
 
@@ -943,6 +1402,30 @@ trait WithDataTable
     }
 
     /**
+     * Run one of the table's header actions, which act on the table as a whole.
+     */
+    public function runHeaderAction(string $key): void
+    {
+        $action = $this->dataTable->headerActions[$key] ?? null;
+
+        if ($action === null || $action->url !== null || $action->modal !== null) {
+            return;
+        }
+
+        $message = $action->run();
+
+        unset($this->records, $this->summaries, $this->groupCounts, $this->deferredTotals);
+
+        $this->totalsFor = '';
+
+        $this->forgetViewCounts();
+
+        if ($message !== null) {
+            Flux::toast($message);
+        }
+    }
+
+    /**
      * Run one of the table's row actions on a single record. The record is read from the table's
      * own query and the action must be offered for it, so a hidden action cannot be called by hand.
      */
@@ -951,11 +1434,27 @@ trait WithDataTable
         $action = $this->dataTable->rowActions[$key] ?? null;
         $record = $action ? $this->dataTable->query()->whereKey($recordKey)->first() : null;
 
-        if ($action === null || $record === null || ! $action->isVisibleFor($record)) {
+        // An action with a form only runs through its form, once what was typed is valid.
+        if ($action === null || $record === null || ! $action->isVisibleFor($record) || $action->hasForm()) {
             return;
         }
 
-        $message = $action->run($record);
+        $this->performRowAction($action, $record);
+    }
+
+    /**
+     * Run a row action on its record, and offer to undo it when the action knows how.
+     *
+     * @param  array<string, mixed>  $data  The values of the action's form.
+     */
+    protected function performRowAction(RowAction $action, Model $record, array $data = []): void
+    {
+        $key = $action->key;
+        $recordKey = (string) $record->getKey();
+
+        $before = $action->hasUndo() ? $record->getRawOriginal() : null;
+
+        $message = $action->run($record, $data);
 
         unset($this->records);
 
@@ -972,9 +1471,130 @@ trait WithDataTable
             unset($this->records);
         }
 
-        if ($message !== null) {
+        if ($before !== null) {
+            Flux::toast($message ?? __('Done'), duration: 8000, action: $this->offerUndo([
+                'type' => 'row',
+                'action' => $key,
+                'changes' => [$recordKey => $before],
+            ]));
+        } elseif ($message !== null) {
             Flux::toast($message);
         }
+    }
+
+    /**
+     * Undo the last change the table made, while its notification still offers to. Every record is
+     * checked again: one that was changed since, or may no longer be changed, is left alone.
+     */
+    public function undoLast(string $token): void
+    {
+        $entry = session()->pull($this->undoKey());
+
+        if (! is_array($entry) || ! hash_equals((string) ($entry['token'] ?? ''), $token) || ($entry['expires'] ?? 0) < now()->getTimestamp()) {
+            Flux::toast(__('This can no longer be undone.'), variant: 'warning');
+
+            return;
+        }
+
+        $undone = 0;
+        $skipped = 0;
+        $table = $this->dataTable;
+
+        foreach ((array) ($entry['changes'] ?? []) as $recordKey => $change) {
+            $done = match ($entry['type'] ?? null) {
+                'cells' => $this->undoCell($table->columns[$entry['column']] ?? null, (string) $recordKey, (array) $change),
+                'restore' => $this->undoRestore((string) $recordKey),
+                'row' => $this->undoRowAction($table->rowActions[$entry['action']] ?? null, (string) $recordKey, (array) $change),
+                default => false,
+            };
+
+            $done ? $undone++ : $skipped++;
+        }
+
+        unset($this->records, $this->summaries, $this->groupCounts, $this->deferredTotals);
+
+        $this->totalsFor = '';
+
+        $this->forgetViewCounts();
+
+        Flux::toast(
+            trans_choice(':count change undone|:count changes undone', $undone)
+            .($skipped > 0 ? __(', :count changed since', ['count' => $skipped]) : ''),
+        );
+    }
+
+    /**
+     * Remember a change so that it can be undone for a short while, and get the button that
+     * offers it on the change's notification. What changed stays on the server, in the session.
+     *
+     * @param  array<string, mixed>  $entry
+     * @return array{label: string, event: string, params: array{table: string, token: string}}
+     */
+    protected function offerUndo(array $entry): array
+    {
+        $token = (string) Str::uuid();
+
+        session()->put($this->undoKey(), [...$entry, 'token' => $token, 'expires' => now()->addSeconds(15)->getTimestamp()]);
+
+        return [
+            'label' => __('Undo'),
+            'event' => 'data-table-undo',
+            'params' => ['table' => $this->dataTable->key, 'token' => $token],
+        ];
+    }
+
+    protected function undoKey(): string
+    {
+        return 'data-table.undo.'.$this->dataTable->key;
+    }
+
+    /**
+     * Put a cell back to what it held, unless the record was changed since or may not be edited.
+     *
+     * @param  array<array-key, mixed>  $change
+     */
+    protected function undoCell(?Column $column, string $recordKey, array $change): bool
+    {
+        $record = $column?->isEditable ? $this->dataTable->query()->whereKey($recordKey)->first() : null;
+
+        if ($column === null || $record === null || ! $column->isEditableFor($record) || $column->editValue($record) !== ($change['after'] ?? null)) {
+            return false;
+        }
+
+        $before = $change['before'] ?? '';
+
+        $column->save($record, $before === '' ? null : $before);
+
+        return true;
+    }
+
+    /**
+     * Put a restored record back in the trash, unless it was deleted again or is gone.
+     */
+    protected function undoRestore(string $recordKey): bool
+    {
+        $table = $this->dataTable;
+        $record = $table->hasTrash ? $this->trashAwareQuery()->whereKey($recordKey)->whereNull($table->deletedAtColumn)->first() : null;
+
+        return $record !== null && $record->delete() !== false;
+    }
+
+    /**
+     * Let a row action put its record back, when the action knows how.
+     *
+     * @param  array<array-key, mixed>  $before
+     */
+    protected function undoRowAction(?RowAction $action, string $recordKey, array $before): bool
+    {
+        $record = $action?->hasUndo() ? $this->trashAwareQuery()->whereKey($recordKey)->first() : null;
+
+        if ($action === null || $record === null) {
+            return false;
+        }
+
+        $action->runUndo($record, array_filter($before, is_string(...), ARRAY_FILTER_USE_KEY));
+
+        return true;
     }
 
     /**
@@ -1051,9 +1671,7 @@ trait WithDataTable
     {
         $group = $this->dataTable->groups[$this->currentGroup] ?? null;
 
-        if ($group !== null) {
-            $query->orderBy($query->qualifyColumn($group->column));
-        }
+        $group?->applyOrder($query);
 
         $this->dataTable->applySort($query, $this->currentSort, $this->currentDirection);
     }
@@ -1074,25 +1692,110 @@ trait WithDataTable
         }
 
         $value = $value === '' ? null : $value;
+        $error = $this->validateCellValue($column, $value);
 
+        if ($error !== null) {
+            return ['error' => $error];
+        }
+
+        $before = $column->editValue($record);
+
+        $column->save($record, $value);
+
+        // The list stays where it is: the edited row is redrawn in place, with fresh summaries and counts.
+        unset($this->records, $this->summaries, $this->groupCounts, $this->deferredTotals);
+
+        $this->totalsFor = '';
+
+        $this->forgetViewCounts();
+
+        Flux::toast(__(':column updated', ['column' => $column->label]), duration: 8000, action: $this->offerUndo([
+            'type' => 'cells',
+            'column' => $column->key,
+            'changes' => [$recordKey => ['before' => $before, 'after' => $column->editValue($record->refresh())]],
+        ]));
+
+        return ['error' => null];
+    }
+
+    /**
+     * Set one column of every selected record to the same value. The value must pass the column's
+     * rules, or nothing is changed. Records the column does not let be edited are skipped, and so
+     * are those in the trash.
+     *
+     * @return array{error: ?string}
+     */
+    public function bulkEditRecords(string $columnKey, ?string $value): array
+    {
+        $column = $this->dataTable->bulkEditColumns()[$columnKey] ?? null;
+
+        if ($column === null) {
+            return ['error' => __('This value cannot be changed.')];
+        }
+
+        $value = $value === '' ? null : $value;
+        $error = $this->validateCellValue($column, $value);
+
+        if ($error !== null) {
+            return ['error' => $error];
+        }
+
+        $updated = 0;
+        $skipped = 0;
+
+        // One at a time, so that the column's own rules and way of saving apply to every record.
+        $changes = [];
+
+        foreach ($this->selectedQuery()->lazyById(200) as $record) {
+            if (! $column->isEditableFor($record)) {
+                $skipped++;
+
+                continue;
+            }
+
+            $before = $column->editValue($record);
+
+            $column->save($record, $value);
+            $updated++;
+
+            // What a record held is only remembered for the first thousand, the most that can be undone.
+            if ($updated <= 1000) {
+                $changes[(string) $record->getKey()] = ['before' => $before, 'after' => $column->editValue($record->refresh())];
+            }
+        }
+
+        unset($this->records, $this->summaries, $this->groupCounts, $this->deferredTotals);
+
+        $this->totalsFor = '';
+
+        $this->forgetViewCounts();
+        $this->clearSelection();
+
+        Flux::modals()->close();
+        Flux::toast(
+            trans_choice(':count record updated|:count records updated', $updated)
+            .($skipped > 0 ? __(', :count skipped', ['count' => $skipped]) : ''),
+            duration: 8000,
+            action: $updated > 0 && $updated <= 1000
+                ? $this->offerUndo(['type' => 'cells', 'column' => $column->key, 'changes' => $changes])
+                : null,
+        );
+
+        return ['error' => null];
+    }
+
+    /**
+     * Check a value against the rules of an editable column, and get the message when it fails.
+     */
+    protected function validateCellValue(Column $column, ?string $value): ?string
+    {
         $validator = Validator::make(
             ['value' => $value],
             ['value' => $column->editRules()],
             attributes: ['value' => Str::lower($column->label)],
         );
 
-        if ($validator->fails()) {
-            return ['error' => $validator->errors()->first('value')];
-        }
-
-        $column->save($record, $value);
-
-        // The list stays where it is: the edited row is redrawn in place, with fresh summaries and counts.
-        unset($this->records, $this->summaries, $this->groupCounts);
-
-        $this->forgetViewCounts();
-
-        return ['error' => null];
+        return $validator->fails() ? $validator->errors()->first('value') : null;
     }
 
     /**
@@ -1106,6 +1809,12 @@ trait WithDataTable
     {
         $table = $this->dataTable;
         $query = $table->query();
+
+        match ($state['trash'] ?? $this->currentTrash) {
+            'with' => $query->withoutGlobalScope(SoftDeletingScope::class),
+            'only' => $query->withoutGlobalScope(SoftDeletingScope::class)->whereNotNull($query->qualifyColumn($table->deletedAtColumn)),
+            default => null,
+        };
 
         $table->applySearch($query, $state['search'] ?? $this->search);
 
@@ -1151,15 +1860,37 @@ trait WithDataTable
     }
 
     /**
-     * Build the query for the records targeted by a bulk action.
+     * Build the query for the records targeted by a bulk action: the selected ones that are not
+     * in the trash, or with `$trashed` the selected ones that are.
      *
      * @return Builder<covariant Model>
      */
-    protected function selectedQuery(): Builder
+    protected function selectedQuery(bool $trashed = false): Builder
     {
-        return $this->selectAllResults
+        $table = $this->dataTable;
+        $query = $this->selectAllResults
             ? $this->filteredQuery()
-            : $this->dataTable->query()->whereKey($this->selectedKeys());
+            : $this->trashAwareQuery()->whereKey($this->selectedKeys());
+
+        if (! $table->hasTrash) {
+            return $query;
+        }
+
+        $deletedAt = $query->qualifyColumn($table->deletedAtColumn);
+
+        return $trashed ? $query->whereNotNull($deletedAt) : $query->whereNull($deletedAt);
+    }
+
+    /**
+     * Get the table's base query, reaching deleted records too when the table has a trash.
+     *
+     * @return Builder<covariant Model>
+     */
+    protected function trashAwareQuery(): Builder
+    {
+        $query = $this->dataTable->query();
+
+        return $this->dataTable->hasTrash ? $query->withoutGlobalScope(SoftDeletingScope::class) : $query;
     }
 
     /**
@@ -1223,6 +1954,7 @@ trait WithDataTable
             'search' => '',
             'filters' => [],
             'match' => 'all',
+            'trash' => 'hide',
             'sortBy' => $this->dataTable->defaultSort,
             'sortDirection' => $this->dataTable->defaultDirection,
             'group' => isset($this->dataTable->groups[$this->dataTable->defaultGroup]) ? $this->dataTable->defaultGroup : '',
@@ -1230,6 +1962,7 @@ trait WithDataTable
             'widths' => $this->normalizeWidths($this->dataTable->defaultWidths()),
             'columns' => $this->dataTable->defaultColumns(),
             'toggles' => [],
+            'perPage' => $this->dataTable->defaultPerPage(),
         ];
     }
 
@@ -1244,6 +1977,7 @@ trait WithDataTable
             'search' => $this->search,
             'filters' => $this->filters,
             'match' => $this->currentMatch,
+            'trash' => $this->currentTrash,
             'sortBy' => $this->currentSort,
             'sortDirection' => $this->currentDirection,
             'group' => $this->currentGroup,
@@ -1251,6 +1985,7 @@ trait WithDataTable
             'widths' => $this->currentWidths,
             'columns' => $this->visibleColumns,
             'toggles' => $this->toggles,
+            'perPage' => $this->pageSize,
         ]);
     }
 
@@ -1289,6 +2024,7 @@ trait WithDataTable
         // Defaults are stored as empty values so they stay out of the query string.
         $this->search = $state['search'];
         $this->match = $state['match'] === 'any' ? 'any' : '';
+        $this->trash = $state['trash'] === 'hide' ? '' : $state['trash'];
         $this->sortBy = $usesDefaultSort ? '' : $state['sortBy'];
         $this->sortDirection = $usesDefaultSort ? '' : $state['sortDirection'];
         $this->toggles = $state['toggles'];
@@ -1300,8 +2036,9 @@ trait WithDataTable
 
         $this->density = $state['density'] === $table->defaultDensity ? '' : $state['density'];
         $this->widths = array_diff_assoc($state['widths'], $table->defaultWidths());
+        $this->perPage = $state['perPage'] === $table->defaultPerPage() ? 0 : $state['perPage'];
 
-        unset($this->currentSort, $this->currentDirection, $this->currentMatch, $this->currentGroup, $this->currentDensity, $this->currentWidths, $this->groupCounts, $this->isModified);
+        unset($this->currentSort, $this->currentDirection, $this->currentMatch, $this->currentTrash, $this->currentGroup, $this->currentDensity, $this->currentWidths, $this->pageSize, $this->groupCounts, $this->isModified);
 
         if ($state['columns'] === $table->defaultColumns()) {
             $this->columns = [];
@@ -1331,6 +2068,8 @@ trait WithDataTable
             'search' => trim((string) ($state['search'] ?? '')),
             'filters' => $this->normalizeFilters((array) ($state['filters'] ?? [])),
             'match' => ($state['match'] ?? null) === 'any' ? 'any' : 'all',
+            // Views saved before the trash existed hide deleted records.
+            'trash' => $table->hasTrash && in_array($state['trash'] ?? null, ['with', 'only'], true) ? $state['trash'] : 'hide',
             'sortBy' => is_string($sortBy) && isset($table->sorts[$sortBy]) ? $sortBy : $table->defaultSort,
             'sortDirection' => in_array($state['sortDirection'] ?? null, ['asc', 'desc'], true)
                 ? $state['sortDirection']
@@ -1344,6 +2083,10 @@ trait WithDataTable
             'widths' => $this->normalizeWidths((array) ($state['widths'] ?? $table->defaultWidths())),
             'columns' => $this->normalizeColumns((array) ($state['columns'] ?? $table->defaultColumns())),
             'toggles' => $toggles,
+            // Views saved before the page size was part of them use the table's own.
+            'perPage' => in_array($state['perPage'] ?? null, $table->perPageOptions, true)
+                ? $state['perPage']
+                : $table->defaultPerPage(),
         ];
     }
 
@@ -1524,7 +2267,7 @@ trait WithDataTable
      */
     protected function forgetViews(): void
     {
-        unset($this->viewRecords, $this->savedViews, $this->presetViews, $this->viewLabels, $this->isEditableView, $this->isModified);
+        unset($this->viewRecords, $this->savedViews, $this->presetViews, $this->viewLabels, $this->defaultViewKey, $this->isEditableView, $this->isModified);
     }
 
     /**

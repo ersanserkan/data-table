@@ -18,6 +18,8 @@ final class Column
 
     public string $align = 'start';
 
+    public ?string $description = null;
+
     public ?string $sortKey = null;
 
     public bool $isVisibleByDefault = true;
@@ -64,11 +66,15 @@ final class Column
 
     private ?Closure $imageUsing = null;
 
+    private ?Closure $colorUsing = null;
+
+    private ?Closure $iconUsing = null;
+
     private ?Closure $urlUsing = null;
 
     private function __construct(public readonly string $key)
     {
-        $this->label = str($key)->headline()->lower()->ucfirst()->toString();
+        $this->label = Table::defaultLabel($key);
     }
 
     /**
@@ -82,6 +88,16 @@ final class Column
     public function label(string $label): self
     {
         $this->label = $label;
+
+        return $this;
+    }
+
+    /**
+     * Explain the column in a tooltip on its heading, and under its name in the columns menu.
+     */
+    public function description(string $description): self
+    {
+        $this->description = $description;
 
         return $this;
     }
@@ -361,6 +377,31 @@ final class Column
     }
 
     /**
+     * Colour the value by the record: zinc, lime, green, sky, amber, red or violet. Null, or any
+     * other name, leaves the value as it is.
+     *
+     * @param  Closure(Model): ?string  $color
+     */
+    public function color(Closure $color): self
+    {
+        $this->colorUsing = $color;
+
+        return $this;
+    }
+
+    /**
+     * Show a small Flux icon before the value, chosen by the record. Null shows none.
+     *
+     * @param  Closure(Model): ?string  $icon
+     */
+    public function icon(Closure $icon): self
+    {
+        $this->iconUsing = $icon;
+
+        return $this;
+    }
+
+    /**
      * Render the cell with a Blade view that receives `$record` and `$column`.
      */
     public function view(string $view): self
@@ -456,6 +497,16 @@ final class Column
         }
 
         return $this->value($model->newInstance()->setRawAttributes([$this->key => $value]));
+    }
+
+    public function colorFor(Model $record): ?string
+    {
+        return $this->colorUsing ? ($this->colorUsing)($record) : null;
+    }
+
+    public function iconFor(Model $record): ?string
+    {
+        return $this->iconUsing ? ($this->iconUsing)($record) : null;
     }
 
     public function badgeColor(Model $record): string

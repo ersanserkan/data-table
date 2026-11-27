@@ -2,6 +2,8 @@
 
 namespace ErsanSerkan\DataTable;
 
+use BackedEnum;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -28,6 +30,13 @@ final class Filter
     /** @var array<string, string>|null */
     private ?array $resolvedOptions = null;
 
+    /** How many options a search of the filter's options returns at most. */
+    public int $searchLimit = 20;
+
+    private bool $searchesOptions = false;
+
+    private bool $hasEmptyOperators = true;
+
     private string $relation = '';
 
     private string $relationTitle = '';
@@ -37,7 +46,7 @@ final class Filter
 
     private function __construct(public readonly string $key)
     {
-        $this->label = str($key)->headline()->lower()->ucfirst()->toString();
+        $this->label = Table::defaultLabel($key);
         $this->column = $key;
     }
 
@@ -149,7 +158,75 @@ final class Filter
      */
     public function isValueless(string $operator): bool
     {
-        return $this->isText() && in_array($operator, ['empty', 'not_empty'], true);
+        return in_array($operator, ['empty', 'not_empty'], true) && isset($this->operators()[$operator]);
+    }
+
+    /**
+     * Leave out "is empty" and "is not empty", for a column or relationship that always has a value.
+     */
+    public function withoutEmptyOperators(): self
+    {
+        $this->hasEmptyOperators = false;
+
+        return $this;
+    }
+
+    /**
+     * Load the options from the server as the user types instead of all at once, for a relationship
+     * or a column with more values than fit a list. It has no effect on options you set yourself.
+     */
+    public function searchable(int $limit = 20): self
+    {
+        $this->searchesOptions = true;
+        $this->searchLimit = max(1, $limit);
+
+        return $this;
+    }
+
+    /**
+     * Determine whether the filter's options are searched on the server.
+     */
+    public function isSearchable(): bool
+    {
+        return $this->searchesOptions && $this->options === null && in_array($this->type, ['scalar', 'relation'], true);
+    }
+
+    /**
+     * Find the options that contain a term, at most the given number of them. Wildcards are matched literally.
+     *
+     * @param  Builder<covariant Model>  $query
+     * @return array<string, string>
+     */
+    public function searchOptions(Builder $query, string $term, int $limit): array
+    {
+        $term = trim($term);
+        $like = '%'.addcslashes($term, '%_\\').'%';
+
+        if ($this->type === 'relation') {
+            $related = $this->relatedQuery($query);
+
+            return $this->titlesOf($related->when($term !== '', fn (Builder $related) => $related->whereLike($related->qualifyColumn($this->relationTitle), $like))->limit($limit));
+        }
+
+        return $this->valuesOf($this->columnQuery($query)->when($term !== '', fn (Builder $values) => $values->whereLike($this->column, $like))->limit($limit));
+    }
+
+    /**
+     * Get the labels of the given values, leaving out any the filter does not offer.
+     *
+     * @param  Builder<covariant Model>  $query
+     * @param  list<string>  $values
+     * @return array<string, string>
+     */
+    public function labelsFor(Builder $query, array $values): array
+    {
+        if ($values === []) {
+            return [];
+        }
+
+        return $this->type === 'relation'
+            ? $this->titlesOf($this->relatedQuery($query)->whereKey($values))
+            : $this->valuesOf($this->columnQuery($query)->whereIn($this->column, $values));
     }
 
     public function isDate(): bool
@@ -177,19 +254,39 @@ final class Filter
      */
     public function operators(): array
     {
-        return match ($this->type) {
+        $operators = match ($this->type) {
             'date' => ['after' => __('is after'), 'before' => __('is before'), 'on' => __('is on'), 'between' => __('is between')],
             'number' => ['greater' => __('is greater than'), 'less' => __('is less than'), 'is' => __('is'), 'between' => __('is between')],
-            'text' => [
-                'contains' => __('contains'),
-                'not_contains' => __('does not contain'),
-                'starts' => __('starts with'),
-                'ends' => __('ends with'),
-                'empty' => __('is empty'),
-                'not_empty' => __('is not empty'),
-            ],
+            'text' => ['contains' => __('contains'), 'not_contains' => __('does not contain'), 'starts' => __('starts with'), 'ends' => __('ends with')],
             default => ['is' => __('is'), 'is_not' => __('is not')],
         };
+
+        // A yes or no column is never empty, so the boolean filter has no use for these.
+        return $this->hasEmptyOperators && $this->type !== 'boolean'
+            ? [...$operators, 'empty' => __('is empty'), 'not_empty' => __('is not empty')]
+            : $operators;
+    }
+
+    /**
+     * Get the ready-made ranges a date filter offers, as "start/end" keyed by their name. Both
+     * days belong to the range, and a range of one day starts and ends on it.
+     *
+     * @return array<string, string>
+     */
+    public static function datePresets(): array
+    {
+        $today = today();
+        $range = fn (CarbonInterface $start, CarbonInterface $end): string => $start->toDateString().'/'.$end->toDateString();
+
+        return [
+            __('Today') => $range($today, $today),
+            __('Yesterday') => $range($today->copy()->subDay(), $today->copy()->subDay()),
+            __('Last 7 days') => $range($today->copy()->subDays(6), $today),
+            __('Last 30 days') => $range($today->copy()->subDays(29), $today),
+            __('This month') => $range($today->copy()->startOfMonth(), $today->copy()->endOfMonth()),
+            __('Last month') => $range($today->copy()->subMonthNoOverflow()->startOfMonth(), $today->copy()->subMonthNoOverflow()->endOfMonth()),
+            __('This year') => $range($today->copy()->startOfYear(), $today->copy()->endOfYear()),
+        ];
     }
 
     /**
@@ -229,7 +326,7 @@ final class Filter
                 ->distinct()
                 ->orderBy($this->column)
                 ->pluck($this->column, $this->column)
-                ->map(fn (mixed $value): string => $value instanceof \BackedEnum ? (string) $value->value : (string) $value)
+                ->map(fn (mixed $value): string => $value instanceof BackedEnum ? (string) $value->value : (string) $value)
                 ->all(),
         };
     }
@@ -242,15 +339,19 @@ final class Filter
      */
     public function apply(Builder $query, string $operator, array $values): void
     {
-        if ($this->isText()) {
-            if ($values !== [] || $this->isValueless($operator)) {
-                $this->applyText($query, $operator, $values[0] ?? '');
-            }
+        if ($this->isValueless($operator)) {
+            $this->applyEmpty($query, $operator === 'empty');
 
             return;
         }
 
         if ($values === []) {
+            return;
+        }
+
+        if ($this->isText()) {
+            $this->applyText($query, $operator, $values[0]);
+
             return;
         }
 
@@ -285,6 +386,29 @@ final class Filter
     }
 
     /**
+     * Narrow the query to the records without a value, or to those with one. A relationship is empty
+     * when it leads to no record, a list when it holds nothing, text when it is null or blank, and
+     * a number or date when it is null.
+     *
+     * @param  Builder<covariant Model>  $query
+     */
+    private function applyEmpty(Builder $query, bool $isEmpty): void
+    {
+        $column = $this->column;
+
+        match ($this->type) {
+            'relation' => $isEmpty ? $query->whereDoesntHave($this->relation) : $query->whereHas($this->relation),
+            'list' => $isEmpty
+                ? $query->where(fn (Builder $query) => $query->whereNull($column)->orWhereJsonLength($column, 0))
+                : $query->whereNotNull($column)->whereJsonLength($column, '>', 0),
+            'number', 'date' => $isEmpty ? $query->whereNull($column) : $query->whereNotNull($column),
+            default => $isEmpty
+                ? $query->where(fn (Builder $query) => $query->whereNull($column)->orWhere($column, ''))
+                : $query->whereNotNull($column)->where($column, '!=', ''),
+        };
+    }
+
+    /**
      * Narrow the query by text. Wildcards in the text are matched literally and case is ignored.
      *
      * @param  Builder<covariant Model>  $query
@@ -295,8 +419,6 @@ final class Filter
         $escaped = addcslashes($text, '%_\\');
 
         match ($operator) {
-            'empty' => $query->where(fn (Builder $query) => $query->whereNull($column)->orWhere($column, '')),
-            'not_empty' => $query->whereNotNull($column)->where($column, '!=', ''),
             'not_contains' => $query->where(fn (Builder $query) => $query->whereNotLike($column, "%{$escaped}%")->orWhereNull($column)),
             'starts' => $query->whereLike($column, "{$escaped}%"),
             'ends' => $query->whereLike($column, "%{$escaped}"),
@@ -311,6 +433,18 @@ final class Filter
      * @return array<string, string>
      */
     private function relatedOptions(Builder $query): array
+    {
+        return $this->titlesOf($this->relatedQuery($query));
+    }
+
+    /**
+     * Build the query for the related records the filter offers: those in use, in the order of
+     * their title, narrowed by the filter's own callback.
+     *
+     * @param  Builder<covariant Model>  $query
+     * @return Builder<covariant Model>
+     */
+    private function relatedQuery(Builder $query): Builder
     {
         $relation = $query->getModel()->{$this->relation}();
         $records = $query->clone()->setEagerLoads([])->reorder();
@@ -340,8 +474,44 @@ final class Filter
             ($this->relationQuery)($options);
         }
 
-        return $options->pluck($this->relationTitle, $related->getKeyName())
+        return $options;
+    }
+
+    /**
+     * Read the titles of related records, keyed by their key.
+     *
+     * @param  Builder<covariant Model>  $related
+     * @return array<string, string>
+     */
+    private function titlesOf(Builder $related): array
+    {
+        return $related->pluck($this->relationTitle, $related->getModel()->getKeyName())
             ->mapWithKeys(fn (mixed $title, int|string $key): array => [(string) $key => (string) $title])
+            ->all();
+    }
+
+    /**
+     * Build the query for the distinct values of the filter's column.
+     *
+     * @param  Builder<covariant Model>  $query
+     * @return Builder<covariant Model>
+     */
+    private function columnQuery(Builder $query): Builder
+    {
+        return $query->clone()->setEagerLoads([])->reorder()->whereNotNull($this->column)->distinct()->orderBy($this->column);
+    }
+
+    /**
+     * Read the values of the filter's column, keyed by themselves.
+     *
+     * @param  Builder<covariant Model>  $values
+     * @return array<string, string>
+     */
+    private function valuesOf(Builder $values): array
+    {
+        return $values->pluck($this->column)
+            ->map(fn (mixed $value): string => $value instanceof BackedEnum ? (string) $value->value : (string) $value)
+            ->mapWithKeys(fn (string $value): array => [$value => $value])
             ->all();
     }
 }

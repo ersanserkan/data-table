@@ -1,0 +1,181 @@
+# Changelog
+
+All notable changes to this package are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
+
+## 0.3.0 - 2026-11-28
+
+### Added
+
+- Header actions for the table as a whole, at the end of its toolbar: `Table::headerActions()` and `HeaderAction`, with `primary()`, `url()`, `action()`, `modal()`, `confirm()` and `visible()`.
+- The search box can match related records: a dotted name such as `category.name` in `searchable()`.
+- `Sort::relation()` sorts by an attribute of a related record, and `Sort::using()` orders the query with a callback.
+- `Group::orderByRelation()` puts groups in the order of a related record's attribute instead of the column's own value.
+- `Filter::searchable()` loads the options of a relationship or column from the server as the user types, instead of all at once.
+- "is empty" and "is not empty" on every filter type except boolean, not only on text filters. `Filter::withoutEmptyOperators()` leaves them out.
+- `Column::color()` and `Column::icon()` colour a value and put an icon before it by the record, and `Table::rowColor()` fades or tints whole rows.
+- `Table::bulkEdit()` lets the user set one editable column of every selected record to the same value.
+- `Column::description()` explains a column in a tooltip on its heading and in the columns menu.
+- `Table::expandable()` lets a row be opened to show a Blade view of its record underneath.
+- An "Undo" button on the notification after an inline edit, a bulk edit or a restore from the trash, and `RowAction::undo()` to make an action of your own undoable.
+- `BulkAction::form()` and `RowAction::form()` ask the user for values in a dialog before the action runs, built from `Field`.
+- `Table::viewTabs()` shows the views as tabs above the toolbar instead of in a menu.
+- A default view per user: "Set as default" in a view's actions makes the table open with it, unless the address already says what to show. `Table::defaultView()` sets one for users who have not chosen.
+- Views can be dragged into a new order, in the tabs and in the menu. The order is kept per user; "All" stays first.
+- `Table::deferSummaries()` loads the column summaries and group counts in a request of their own, after the records, and only again when the results change.
+- A table too wide for its space has a second scrollbar at the bottom of the window while its own is further down the page.
+- A trash for models that use `SoftDeletes`: `Table::withTrash()` lets the user hide, show or only show deleted records, restore them and, when allowed, delete them for good.
+
+### Changed
+
+- The page size is part of a view. A saved view opens with the page size it was saved with, changing the size marks the view as modified, and "Reset view" puts it back. `presetView()` takes an optional `perPage`. Views saved before this open with the table's default page size.
+- A label made from a key, such as "Created at" for `created_at`, is passed through the translator, so an app can translate it in its own language file.
+- An inline edit now shows a notification, which carries its "Undo" button.
+- Every field in the table is a Flux component: the search box, the search boxes of the filter panels and the fields of inline editing. The panel search boxes now have Flux's own look.
+- The ready-made ranges of a date filter are one list: Today, Yesterday, Last 7 days, Last 30 days, This month, Last month and This year. The range picker no longer has presets of its own.
+- A ready-made range filters with "is between" on both of its days, or "is on" for a single day, instead of the open-ended "is after". Records dated in the future are no longer matched by "Last 7 days". "Last 90 days" is gone.
+
+### Fixed
+
+- In the dark theme the names of hidden columns in the columns menu, and the total beside the number of loaded records, were too dim to read.
+- The Turkish translation no longer carries a line the package stopped using.
+
+### Upgrading
+
+- Change your constraint to `^0.3`. A `^0.2` constraint does not pick this release up.
+- Run your migrations. The saved views table gains two columns, `is_default` and `position`.
+- Clear your compiled views and rebuild your assets.
+- If you published the package's views, take the new ones from the package.
+
+## 0.2.6 - 2026-11-27
+
+### Fixed
+
+- A table too wide for its space scrolls sideways in its own wrapper at every screen size. On large screens it used to make the whole page scroll sideways.
+
+### Changed
+
+- The column headers are held at the top of the window by the package's script instead of `position: sticky`. They now stay there on small screens too.
+
+### Upgrading
+
+- Rebuild your assets and clear your compiled views. Without the new script the headers scroll away with the table.
+
+## 0.2.5 - 2026-11-27
+
+### Fixed
+
+- The default page sizes are 50, 100 and 250 again. 0.2.4 started them at 10 by mistake, which made every table without its own page sizes open with 10 records.
+
+## 0.2.4 - 2026-11-27
+
+### Changed
+
+- The number of records in each view is shown as a small badge beside the view's name, instead of at the end of the row.
+- The pager shows the range of the page, "51-100", without the total.
+
+### Known issues
+
+- The default page sizes start at 10. Fixed in 0.2.5.
+
+## 0.2.3 - 2026-11-27
+
+### Added
+
+- `currency` and `date_format` in the configuration file. `money()` columns without a currency use the first, `date()` columns without a format and the dates of applied filters use the second. The defaults are what they were: USD and the short date of the app's locale.
+- `Column::formatDate()`, the one place the table formats a date.
+
+### Changed
+
+- `Column::money()` takes an optional currency: `money(?string $currency = null)`. Calls that pass one work as before.
+
+### Upgrading
+
+- A configuration file published before this release lacks the two new keys. The package's defaults are used until you add them.
+
+## 0.2.2 - 2026-11-27
+
+### Removed
+
+- `BulkAction::requiresConfirmation()`. The package never called it; check `confirmTitle !== null` instead.
+- `WithDataTable::selectedCount()`, a protected method that nothing called.
+
+## 0.2.1 - 2026-11-27
+
+### Added
+
+- `Table::recordUrl()` links each record to a page of its own. The whole row opens it and the record's title is a real link.
+- `Table::emptyState()` sets what a table without any records shows: a heading, a description, an icon and an optional button.
+- `Table::lazy()` draws a skeleton first and loads the table right after.
+
+### Changed
+
+- The table's markup moved from `index.blade.php` to `table.blade.php`. `index.blade.php` now picks between the table and its skeleton.
+
+### Upgrading
+
+- Clear your compiled views and rebuild your assets.
+- If you published the package's views, your copy of `index.blade.php` holds the old table markup. Move it to `table.blade.php` and take the new `index.blade.php` and `skeleton.blade.php` from the package.
+
+## 0.2.0 - 2026-11-27
+
+### Added
+
+- Row actions for a single record, in a menu at the end of its row: `Table::rowActions()` and `RowAction`.
+- Inline editing of cells: `Column::editable()`.
+- Filter types: `number()`, `text()` and `relation()`. Applied filters can match any instead of all.
+- Column formats `money()`, `number()`, `boolean()` and `url()`, summaries with `summarize()`, and widths the user can drag, with `width()` and `minWidth()`.
+- Grouping records under headings: `Table::groups()` and `Group`.
+- Three row densities, with `Table::defaultDensity()`.
+- CSV export of the shown records: `Table::exportable()`, with `Column::withoutExport()` and `Column::exportOnly()`.
+- Infinite scrolling as an alternative to pages: `Table::infiniteScroll()`.
+- The number of records in each view, counted when the views menu opens: `Table::viewCounts()`.
+- `visible()` on columns, filters, sorts and bulk actions, and on `exportable()`. A part that is not visible is dropped from the table, so it cannot be used from the browser either.
+- A Turkish translation, loaded by the package. Publish it with the `data-table-lang` tag.
+- A configuration file for the default page sizes and density, view counts, export and the saved views model and table. Publish it with the `data-table-config` tag.
+- A README.
+
+### Changed
+
+- `Column::date()` without a format follows the app's locale: "Nov 3, 2026" in English, "3 Kas 2026" in Turkish. In English the output is what it was. A format of your own is now translated.
+- The search box's placeholder is passed through the translator.
+
+### Upgrading
+
+- Change your constraint to `^0.2`. A `^0.1` constraint does not pick this release up.
+- Clear your compiled views and rebuild your assets.
+
+## 0.1.4 - 2026-11-27
+
+### Added
+
+- Date filters pick a custom date with a date picker, and a range with a second picker that has presets.
+- The "is between" operator for date filters. A range of one day filters with "is on".
+
+## 0.1.3 - 2026-11-25
+
+### Changed
+
+- The search box no longer changes colour on hover or focus. The toolbar has less padding and rounder buttons.
+
+## 0.1.2 - 2026-11-24
+
+### Changed
+
+- The table scrolls with the page instead of inside a card of a fixed height, and has no outer frame. The column headers stay at the top of the window.
+- The footer is replaced by a floating pager that only shows when there is more than one page.
+
+## 0.1.1 - 2026-11-23
+
+### Changed
+
+- The package is renamed to `ersanserkan/data-table` and its namespace to `ErsanSerkan\DataTable`, from `serkanersan/data-table` and `SerkanErsan\DataTable`.
+
+### Upgrading
+
+- Require the package under its new name and update your imports.
+
+## 0.1.0 - 2026-11-23
+
+Initial release: search, filters, sorting, column management, pagination, row selection, bulk actions and saved views.

@@ -107,6 +107,8 @@ new class extends Component
 </div>
 ```
 
+`searchable()` takes the columns the search box matches. A dotted name such as `category.name` searches an attribute of a related record.
+
 The first argument of `Table::make()` is the table's key. Saved views are stored under it, so keep it unique and stable. You can also extend `ErsanSerkan\DataTable\DataTableComponent` instead of using the trait.
 
 ## Columns
@@ -131,6 +133,7 @@ The primary column is always visible and comes first. The others can be hidden, 
 | Method | What it does |
 | --- | --- |
 | `label(string)` | Sets the heading. Without it, the key is turned into words. |
+| `description(string)` | Explains the column in a tooltip on its heading and under its name in the columns menu. |
 | `format(Closure)` | Computes the shown text from the record. |
 | `date(?string $format = null)` | Formats a date. Without a format, the configured `date_format` is used, and without that the short date of the app's locale. Month names are translated. |
 | `number(int $decimals = 0)` | Formats a number in the app's locale, aligned to the end. |
@@ -139,6 +142,8 @@ The primary column is always visible and comes first. The others can be hidden, 
 | `badge(Closure)` | Shows the value as a badge. The closure returns `zinc`, `lime`, `green`, `sky`, `amber`, `red` or `violet`. |
 | `image(Closure)` | Shows a thumbnail before the value. Primary column only. |
 | `url(Closure)` | Links the value. Add `openInNewTab()` to open it in a new tab. |
+| `color(Closure)` | Colours the value by the record. The closure returns `zinc`, `lime`, `green`, `sky`, `amber`, `red` or `violet`, or null for none. Amber and red are also set in a heavier weight. |
+| `icon(Closure)` | Shows a small Flux icon before the value. The closure returns its name, or null for none. |
 | `view(string)` | Renders the cell with a Blade view that receives `$record` and `$column`. |
 | `sortable(?string $sortKey = null)` | Lets the heading sort the table, using the sort with the same key. |
 | `alignEnd()` | Aligns the column to the end. |
@@ -154,6 +159,17 @@ A sortable column needs a sort with the same key in `sorts()`.
 
 Users resize a column by dragging the right edge of its heading, and reset it with a double click. The primary column cannot be resized.
 
+A table too wide for its space scrolls sideways on its own, with its headings held at the top of the window. While the end of the table is below the window, a second scrollbar sits at the bottom of the window, so a long list can be scrolled sideways without going to its end first.
+
+### Marking rows
+
+```php
+Table::make('products', Product::query())
+    ->rowColor(fn (Product $product) => $product->status === ProductStatus::Archived ? 'muted' : null)
+```
+
+`rowColor()` marks whole rows by their record: `muted` fades a row, and one of the colour names tints it and draws a stripe along its start. Colours come from a fixed list because Tailwind must see their classes when it builds your stylesheet.
+
 ### Inline editing
 
 ```php
@@ -162,6 +178,8 @@ Column::make('status')->editable(options: ProductStatus::options()),
 ```
 
 Clicking an editable cell turns it into a field. Enter or leaving the field saves, Escape gives up. With `options`, keyed by value, the field is a list to pick from. The rules are validated on the server, and a refused value keeps the field open with its message.
+
+`Table::bulkEdit()` adds an "Edit" button to the bulk bar that sets one editable column of every selected record to the same value: `->bulkEdit()` offers every editable column, `->bulkEdit(['status', 'stock'])` only those, and `->bulkEdit(visible: fn () => ...)` limits it to some users. The value is checked against the column's rules first, and nothing is changed when it fails. It is off unless you call it, and it cannot be undone: with "Select all results" it changes every record the filters match.
 
 By default the attribute with the column's key is updated. Pass `using: fn (Product $product, mixed $value) => ...` to save the value yourself, and `when: fn (Product $product) => ...` to limit editing to some records. Only real database columns can be edited.
 
@@ -183,10 +201,14 @@ By default the attribute with the column's key is updated. Pass `using: fn (Prod
 | default | is, is not | Picks one or more values. Without `options()` they are read from the column. |
 | `list()` | is, is not | For a JSON list column: matches records containing any chosen value. |
 | `boolean()` | is, is not | Offers "Yes" and "No". |
-| `text()` | contains, does not contain, starts with, ends with, is empty, is not empty | Ignores case. Wildcards are matched literally. |
+| `text()` | contains, does not contain, starts with, ends with | Ignores case. Wildcards are matched literally. |
 | `number()` | is greater than, is less than, is, is between | A range with equal ends becomes "is". |
-| `date()` | is after, is before, is on, is between | A range of one day becomes "is on". |
+| `date()` | is after, is before, is on, is between | Offers ready-made ranges such as "Last 7 days", a date picker and a range picker. A range of one day becomes "is on". |
 | `relation($relation, $titleAttribute, ?Closure $query = null)` | is, is not | Matches through a relationship. Offers the related records in use, labelled by the attribute. |
+
+Every type except `boolean()` also has "is empty" and "is not empty", which take no value. A relationship is empty when it leads to no record, a list when it holds nothing, text when it is null or blank, and a number or date when it is null. Call `withoutEmptyOperators()` on a filter whose column always has a value.
+
+A relationship or a column with more values than fit a list can load its options as the user types: `Filter::make('customer')->relation('customer', 'name')->searchable()`. Nothing is loaded until the filter is opened, and each search returns at most 20 options, or `searchable(limit: 30)`.
 
 `label()`, `icon()` and `column()` work on every type. `options()` takes an array keyed by value, or a closure returning one.
 
@@ -210,11 +232,32 @@ With two or more filters applied, the user can switch between **Match all** and 
 ])
 ```
 
-- A **sort** orders by the column with its key, or by `column()`.
+- A **sort** orders by the column with its key, or by `column()`. `relation('category', 'name')` sorts by an attribute of a related record, for `belongsTo` and `hasOne` relationships, and `using(fn (Builder $query, string $direction) => ...)` lets you order the query yourself.
 - A **toggle** is an on/off switch that narrows the query while it is on.
-- A **group** puts the records under headings, each with the number of results in it. `label()` names the group in the menu and `title()` computes a heading from one of its records. Use `defaultGroup('status')` to start grouped. Groups order by the column itself, and only real database columns can be grouped by.
+- A **group** puts the records under headings, each with the number of results in it. `label()` names the group in the menu and `title()` computes a heading from one of its records. Use `defaultGroup('status')` to start grouped. Groups order by the column itself, or by a related record's attribute with `orderByRelation('category', 'name')`. Only real database columns can be grouped by.
 
 Users also choose the row density — compact, default or comfortable. Set the starting one with `defaultDensity('compact')`.
+
+## Header actions
+
+Actions for the table as a whole, at the end of its toolbar:
+
+```php
+->headerActions([
+    HeaderAction::make('create')
+        ->label(__('Add product'))
+        ->icon('plus')
+        ->primary()
+        ->url(route('products.create')),
+    HeaderAction::make('recalculate')
+        ->label(__('Recalculate stock'))
+        ->icon('arrow-path')
+        ->confirm(__('Recalculate stock?'), __('This updates every product.'))
+        ->action(fn () => __('Stock recalculated')),
+])
+```
+
+`primary()` shows the action as a filled button. The others go into an overflow menu, or become a plain button when there is only one. `url()` links somewhere, `action()` runs on the server and ignores the row selection, `modal('name')` opens a Flux modal of your page, and `confirm()` asks first. A string returned by `action()` is shown as a toast. `visible()` leaves the action out for some users, see [Authorization](#authorization).
 
 ## Empty state
 
@@ -258,6 +301,15 @@ Actions for a single record, in the menu at the end of its row:
 
 A string returned by `action()` is shown as a toast. `url()` links somewhere instead of running an action, `inline()` shows the action as an icon button in the row, and `visible()` receives the record: an action that is not visible for a record cannot be run on it from the browser either.
 
+### Rows that open
+
+```php
+->expandable('orders.items')
+->expandable('orders.items', when: fn (Order $order) => $order->items_count > 0)
+```
+
+`expandable()` puts an arrow at the start of each row. Clicking it shows a Blade view of your own under the row, which receives `$record`. The view is only rendered for the rows that are open, so its queries only run for those. Several rows can be open at once, and they close when the search, filters or sort change.
+
 ### Opening a record
 
 ```php
@@ -267,6 +319,40 @@ A string returned by `action()` is shown as a toast. `url()` links somewhere ins
 `recordUrl()` links each record to a page of its own. The whole row opens that page when clicked, except on its controls: the checkbox, links, buttons, editable cells and the actions at the end. The record's title is a real link, and a middle click or a click with Ctrl or Cmd held opens the page in a new tab.
 
 `recordAction('preview')` calls that method of your component, with the record key, instead. Without `recordUrl()` it runs when the title or the eye button is clicked. With both, the row and the title go to the page and the eye button still runs the action.
+
+### Forms
+
+An action can ask for values before it runs:
+
+```php
+BulkAction::make('add_stock')
+    ->label(__('Add stock'))
+    ->form([
+        Field::make('amount')->label(__('Units to add'))->number()->rules(['required', 'integer', 'between:1,1000']),
+    ])
+    ->action(fn (Builder $query, array $data) => trans_choice(
+        ':count product restocked|:count products restocked',
+        $query->increment('stock', (int) $data['amount']),
+    ))
+```
+
+The table opens a dialog with the fields, checks what was typed against their rules and only then runs the action, which receives the values as its second argument. A field is a text input unless you call `number()`, `textarea()`, `date()`, `checkbox()` or `select([...])`; `default()` and `placeholder()` do what they say. Row actions take `form()` the same way and receive the record and the values.
+
+For a form with more to it than a few fields, open a modal of your own with `modal()`.
+
+### Undo
+
+After an inline edit, a bulk edit or a restore from the trash, the notification offers "Undo" for a few seconds. Each record is checked again first: one that was changed since is left alone. A bulk edit of more than a thousand records cannot be undone, and neither can deleting for good.
+
+The table cannot know what your own actions do, so they are only undoable when you say how:
+
+```php
+RowAction::make('archive')
+    ->action(fn (Product $product) => $product->update(['status' => ProductStatus::Archived]))
+    ->undo(fn (Product $product, array $before) => $product->update(['status' => $before['status']]))
+```
+
+`undo()` receives the record and the attributes it had before the action ran.
 
 ## Bulk actions
 
@@ -289,16 +375,23 @@ The closure receives a query for the selected records, which is every result whe
 
 ## Views
 
-A view is a named combination of search, filters, sort, grouping, density, columns and their widths. "All" is always there. Add built-in ones with `presetView()`:
+A view is a named combination of search, filters, sort, grouping, density, page size, columns and their widths. "All" is always there. Add built-in ones with `presetView()`:
 
 ```php
 ->presetView('active', __('Active'), ['status' => ['active']])
 ->presetView('draft', __('Draft'), ['status' => ['draft']])
+->presetView('archived', __('Archived'), ['status' => ['archived']], perPage: 250)
 ```
 
 Users save their own views, and rename, duplicate, update and delete them. The state of the table lives in the query string, so a URL can be bookmarked or sent to someone else.
 
-`viewCounts()` shows how many records each view holds. They are counted when the views menu opens, not on every page load, and kept for half a minute. On a large table pass a limit so counting stops there: `viewCounts(limit: 10000)` shows "10,000+".
+`viewTabs()` shows the views as tabs above the toolbar instead of in a menu; a narrow screen keeps the menu.
+
+A user can make a view the one the table opens with: "Set as default" in the view's actions, marked with a star. The default is only applied when the address says nothing about what to show, so a shared link, a filtered address and `?view=all` open as they are. `defaultView('active')` sets a built-in view as the default for users who have not chosen one.
+
+Views can be dragged into a new order, in the tabs and in the menu. Both the default and the order belong to the user. "All" always comes first.
+
+`viewCounts()` shows how many records each view holds. They are counted when the views menu opens, not on every page load, and kept for half a minute. With `viewTabs()` there is no menu to open, so they are counted in a request of their own right after the page is drawn. On a large table pass a limit so counting stops there: `viewCounts(limit: 10000)` shows "10,000+".
 
 ## Export
 
@@ -318,6 +411,19 @@ The file is built within the Livewire request, so this suits tens of thousands o
 Tables are paginated, with page sizes of 50, 100 and 250. Change them with `perPageOptions([25, 50])`.
 
 `infiniteScroll()` loads more records as the user scrolls instead. Everything loaded stays on the page and is redrawn on every action, so use it for lists of a few hundred records.
+
+## Trash
+
+```php
+Table::make('products', Product::query())
+    ->withTrash(forceDelete: fn () => auth()->user()->can('forceDelete', Product::class))
+```
+
+For a model that uses `SoftDeletes`, `withTrash()` adds a "Deleted" choice to the columns menu: hide the deleted records, show them with the others, or show only them. The choice is part of a view, so a "Trash" view can be saved.
+
+A deleted record is shown faded with the date it was deleted. It cannot be opened or edited, and instead of the table's row actions it offers "Restore". The selected deleted records can be restored together from the bulk menu. The table's own bulk actions skip deleted records.
+
+Deleting for good is off unless you pass `forceDelete`, a callback that says whether the current user may do it.
 
 ## Lazy loading
 
@@ -355,7 +461,7 @@ Lines in your app's own `lang/{locale}.json` win over the package's. To copy the
 php artisan vendor:publish --tag=data-table-lang
 ```
 
-Labels you write yourself, and the labels made from column, filter and sort keys, are yours to translate.
+Labels you write yourself are yours to translate. A label made from a key, such as "Created at" for `created_at`, is passed through the translator: add `"Created at"` to your app's language file and every column, filter and sort made from that key follows. Flux's own texts, such as "Clear input" and the month buttons of the date picker, come from Flux.
 
 ## Configuration
 
@@ -385,15 +491,21 @@ The table runs these queries on every request, so leave them out of very large t
 | `summarize()` | One aggregate over every result for each summarised column. |
 | Grouping, while a group is chosen | One `group by` count over every result. |
 
+`deferSummaries()` takes the last two out of the way: the records are shown first, with placeholders where the summaries and group counts go, and those load in a request of their own right after. They are then only worked out again when the results change — a search, a filter, an edit — not when the user sorts or moves to another page.
+
 These only run when asked for:
 
 | Feature | Cost |
 | --- | --- |
-| `viewCounts()` | One count for each view when the views menu opens, cached for half a minute. Give it a limit on large tables. |
+| `viewCounts()` | One count for each view when the views menu opens, cached for half a minute. With `viewTabs()` they are counted after every page load instead, when the cache has run out. Give it a limit on large tables. |
 | Export | Reads every result once. |
 | `infiniteScroll()` | Keeps every loaded row on the page. |
 
-Text filters with "contains" or "ends with", and the search box, cannot use an index.
+Text filters with "contains" or "ends with", and the search box, cannot use an index. Searching a related record's attribute adds a subquery for each such column.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each release and what to do when upgrading.
 
 ## License
 

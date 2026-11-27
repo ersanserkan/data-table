@@ -21,7 +21,10 @@ final class RowAction
 
     public ?string $confirmMessage = null;
 
-    /** @var (Closure(Model): mixed)|null */
+    /** @var array<string, Field> */
+    public array $fields = [];
+
+    /** @var (Closure(Model, array<string, mixed>): mixed)|null */
     private ?Closure $action = null;
 
     /** @var (Closure(Model): string)|null */
@@ -30,9 +33,12 @@ final class RowAction
     /** @var (Closure(Model): bool)|null */
     private ?Closure $visibleUsing = null;
 
+    /** @var (Closure(Model, array<string, mixed>): mixed)|null */
+    private ?Closure $undoUsing = null;
+
     private function __construct(public readonly string $key)
     {
-        $this->label = str($key)->headline()->lower()->ucfirst()->toString();
+        $this->label = Table::defaultLabel($key);
     }
 
     /**
@@ -98,7 +104,7 @@ final class RowAction
     /**
      * Run the callback with the record. A returned string is shown as a toast.
      *
-     * @param  Closure(Model): mixed  $action
+     * @param  Closure(Model, array<string, mixed>): mixed  $action  The second argument holds the values of the action's form.
      */
     public function action(Closure $action): self
     {
@@ -131,6 +137,34 @@ final class RowAction
         return $this;
     }
 
+    /**
+     * Offer to undo the action right after it ran. The callback receives the record and the
+     * attributes it had before the action, and puts the record back.
+     *
+     * @param  Closure(Model, array<string, mixed>): mixed  $undo
+     */
+    public function undo(Closure $undo): self
+    {
+        $this->undoUsing = $undo;
+
+        return $this;
+    }
+
+    public function hasUndo(): bool
+    {
+        return $this->undoUsing !== null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $before
+     */
+    public function runUndo(Model $record, array $before): void
+    {
+        if ($this->undoUsing) {
+            ($this->undoUsing)($record, $before);
+        }
+    }
+
     public function isVisibleFor(Model $record): bool
     {
         return $this->visibleUsing === null || ($this->visibleUsing)($record);
@@ -141,9 +175,30 @@ final class RowAction
         return $this->urlUsing ? ($this->urlUsing)($record) : null;
     }
 
-    public function run(Model $record): ?string
+    /**
+     * Ask the user to fill in a form before the action runs. The action then also receives the
+     * validated values, keyed by field.
+     *
+     * @param  list<Field>  $fields
+     */
+    public function form(array $fields): self
     {
-        $result = $this->action ? ($this->action)($record) : null;
+        $this->fields = collect($fields)->keyBy('key')->all();
+
+        return $this;
+    }
+
+    public function hasForm(): bool
+    {
+        return $this->fields !== [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function run(Model $record, array $data = []): ?string
+    {
+        $result = $this->action ? ($this->action)($record, $data) : null;
 
         return is_string($result) ? $result : null;
     }
