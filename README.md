@@ -133,7 +133,7 @@ The primary column is always visible and comes first. The others can be hidden, 
 | Method | What it does |
 | --- | --- |
 | `label(string)` | Sets the heading. Without it, the key is turned into words. |
-| `description(string)` | Explains the column in a tooltip on its heading and under its name in the columns menu. |
+| `description(string)` | Explains the column in a tooltip on its heading. |
 | `format(Closure)` | Computes the shown text from the record. |
 | `date(?string $format = null)` | Formats a date. Without a format, the configured `date_format` is used, and without that the short date of the app's locale. Month names are translated. |
 | `number(int $decimals = 0)` | Formats a number in the app's locale, aligned to the end. |

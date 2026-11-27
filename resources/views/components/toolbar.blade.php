@@ -475,10 +475,6 @@
                         </span>
                         <span class="min-w-0 flex-1 select-none">
                             {{ $table->columns[$column]->label }}
-
-                            @if ($table->columns[$column]->description)
-                                <span class="block text-xs font-normal text-zinc-500 dark:text-zinc-400">{{ $table->columns[$column]->description }}</span>
-                            @endif
                         </span>
                         <button
                             type="button"

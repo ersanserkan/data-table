@@ -93,7 +93,7 @@ final class Column
     }
 
     /**
-     * Explain the column in a tooltip on its heading, and under its name in the columns menu.
+     * Explain the column in a tooltip on its heading.
      */
     public function description(string $description): self
     {

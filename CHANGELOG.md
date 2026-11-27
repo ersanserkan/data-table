@@ -4,6 +4,16 @@ All notable changes to this package are listed here, newest first. The format fo
 
 While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
 
+## 0.3.1 - 2026-11-28
+
+### Changed
+
+- A column's description is no longer repeated under its name in the columns menu. It stays in the tooltip on the heading.
+
+### Upgrading
+
+- Clear your compiled views.
+
 ## 0.3.0 - 2026-11-28
 
 ### Added
