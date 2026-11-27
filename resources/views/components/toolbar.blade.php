@@ -71,9 +71,7 @@
                         {{ $viewLabel }}
 
                         @isset($livewire->viewCounts[(string) $viewKey])
-                            <x-slot:suffix>
-                                <span class="ms-auto ps-4 text-xs text-zinc-500 tabular-nums dark:text-zinc-400">{{ $livewire->viewCounts[(string) $viewKey] }}</span>
-                            </x-slot:suffix>
+                            <span class="ms-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-zinc-100 px-1.5 text-[11px] leading-none font-medium text-zinc-600 tabular-nums dark:bg-zinc-700 dark:text-zinc-300">{{ $livewire->viewCounts[(string) $viewKey] }}</span>
                         @endisset
                     </flux:menu.radio>
 

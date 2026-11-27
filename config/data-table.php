@@ -16,7 +16,7 @@ return [
     |
     */
 
-    'per_page_options' => [50, 100, 250],
+    'per_page_options' => [10, 50, 100, 250],
 
     'density' => 'default',
 

@@ -560,7 +560,6 @@
             <flux:dropdown position="top" align="center">
                 <flux:button variant="ghost" size="sm" class="min-w-14 !rounded-full tabular-nums" aria-label="{{ __('Rows per page') }}">
                     {{ $records->firstItem() ?? 0 }}-{{ $records->lastItem() ?? 0 }}
-                    <span class="font-normal text-zinc-400 dark:text-zinc-500">/ {{ $records->total() }}</span>
                 </flux:button>
 
                 <flux:menu class="min-w-[10rem]">
