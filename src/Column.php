@@ -159,22 +159,28 @@ final class Column
     }
 
     /**
-     * Format the attribute as a date in the app's locale: "Nov 3, 2026" in English, "3 Kas 2026" in Turkish.
-     * A format of your own is translated too, e.g. "j F Y".
+     * Format the attribute as a date. Without a format of your own, the configured date format is used,
+     * and without that the app's locale decides: "Nov 3, 2026" in English, "3 Kas 2026" in Turkish.
      */
     public function date(?string $format = null): self
     {
         return $this->format(function (Model $record) use ($format): ?string {
             $value = $record->getAttribute($this->key);
 
-            if (! $value instanceof DateTimeInterface) {
-                return null;
-            }
-
-            $date = Carbon::instance($value);
-
-            return $format === null ? $date->isoFormat('ll') : $date->translatedFormat($format);
+            return $value instanceof DateTimeInterface ? self::formatDate($value, $format) : null;
         });
+    }
+
+    /**
+     * Write a date the way the table shows dates: in the given format, else the configured one, else
+     * the short date of the app's locale. Month and day names are translated.
+     */
+    public static function formatDate(DateTimeInterface $date, ?string $format = null): string
+    {
+        $format ??= config('data-table.date_format');
+        $date = Carbon::instance($date);
+
+        return is_string($format) && $format !== '' ? $date->translatedFormat($format) : $date->isoFormat('ll');
     }
 
     /**
@@ -193,9 +199,13 @@ final class Column
 
     /**
      * Format the attribute as an amount of money in the app's locale, aligned to the end.
+     * Without a currency of your own, the configured one is used.
      */
-    public function money(string $currency = 'USD'): self
+    public function money(?string $currency = null): self
     {
+        $configured = config('data-table.currency');
+        $currency ??= is_string($configured) && $configured !== '' ? $configured : 'USD';
+
         $this->exportsRawValue = true;
 
         return $this->alignEnd()->format(function (Model $record) use ($currency): ?string {

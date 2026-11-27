@@ -446,7 +446,7 @@
                     class="flex cursor-pointer items-center gap-1 px-1.5 outline-sky-600 hover:bg-zinc-100 focus-visible:outline-2 dark:hover:bg-zinc-700"
                 >
                     @if ($definition['isDate'])
-                        {{ collect($filter['values'])->unique()->map(fn (string $date) => Illuminate\Support\Carbon::parse($date)->isoFormat('ll'))->join(' – ') }}
+                        {{ collect($filter['values'])->unique()->map(fn (string $date) => ErsanSerkan\DataTable\Column::formatDate(Illuminate\Support\Carbon::parse($date)))->join(' – ') }}
                     @elseif ($definition['isNumber'])
                         {{ collect($filter['values'])->unique()->join(' – ') }}
                     @elseif ($definition['isText'])

@@ -22,12 +22,29 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Formats
+    |--------------------------------------------------------------------------
+    |
+    | The currency of money() columns that do not name one, as an ISO 4217
+    | code. The date format is used by date() columns that do not give
+    | one and by the dates of applied filters, e.g. "d.m.Y". Leave it
+    | null for the short date of the app's locale: "Nov 3, 2026".
+    |
+    */
+
+    'currency' => 'USD',
+
+    'date_format' => null,
+
+    /*
+    |--------------------------------------------------------------------------
     | View Counts
     |--------------------------------------------------------------------------
     |
     | Tables that call viewCounts() count the records of each view when the
     | views menu opens. A count is kept for this many seconds. On large
-    | tables, set a limit so that counting stops there: "10,000+".
+    | tables, set a limit so that counting stops there: "10,000+". The
+    | limit here applies to tables that call viewCounts() without one.
     |
     */
 

@@ -132,9 +132,9 @@ The primary column is always visible and comes first. The others can be hidden, 
 | --- | --- |
 | `label(string)` | Sets the heading. Without it, the key is turned into words. |
 | `format(Closure)` | Computes the shown text from the record. |
-| `date(?string $format = null)` | Formats a date in the app's locale. A format of your own is translated too. |
+| `date(?string $format = null)` | Formats a date. Without a format, the configured `date_format` is used, and without that the short date of the app's locale. Month names are translated. |
 | `number(int $decimals = 0)` | Formats a number in the app's locale, aligned to the end. |
-| `money(string $currency = 'USD')` | Formats an amount of money in the app's locale, aligned to the end. |
+| `money(?string $currency = null)` | Formats an amount of money in the app's locale, aligned to the end. Without a currency, the configured `currency` is used. |
 | `boolean()` | Shows a check mark for true and a dash for false. |
 | `badge(Closure)` | Shows the value as a badge. The closure returns `zinc`, `lime`, `green`, `sky`, `amber`, `red` or `violet`. |
 | `image(Closure)` | Shows a thumbnail before the value. Primary column only. |
@@ -363,7 +363,7 @@ Labels you write yourself, and the labels made from column, filter and sort keys
 php artisan vendor:publish --tag=data-table-config
 ```
 
-`config/data-table.php` sets the default page sizes and density, how long view counts are kept and where counting stops, the chunk size and byte order mark of exports, and the model and table of saved views. A table's own methods override the configuration.
+`config/data-table.php` sets the default page sizes and density, the currency of `money()` columns and the date format of `date()` columns and filters, how long view counts are kept and where counting stops, the chunk size and byte order mark of exports, and the model and table of saved views. A table's own methods override the configuration.
 
 Change `views.table` before running the package's migration: changing it afterwards does not rename an existing table.
 
