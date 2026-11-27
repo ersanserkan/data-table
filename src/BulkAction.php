@@ -116,11 +116,6 @@ final class BulkAction
         return $this;
     }
 
-    public function requiresConfirmation(): bool
-    {
-        return $this->confirmTitle !== null;
-    }
-
     /**
      * @param  Builder<covariant Model>  $query
      */

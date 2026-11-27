@@ -393,7 +393,7 @@ final class Table
     }
 
     /**
-     * Set the noun used in the footer as a `trans_choice` line, e.g. "product|products".
+     * Set the noun used when counting records, as a `trans_choice` line, e.g. "product|products".
      */
     public function recordLabel(string $label): self
     {
@@ -403,7 +403,7 @@ final class Table
     }
 
     /**
-     * Get the footer text for a number of records, e.g. "200 products".
+     * Get the text for a number of records, shown in the summary row, e.g. "200 products".
      */
     public function recordCount(int $count): string
     {

@@ -657,7 +657,7 @@ trait WithDataTable
     }
 
     /**
-     * Switch a filter between "is" and "is not".
+     * Change the operator of an applied filter, e.g. from "is" to "is not".
      */
     public function setFilterOperator(string $key, string $operator): void
     {
@@ -1160,14 +1160,6 @@ trait WithDataTable
         return $this->selectAllResults
             ? $this->filteredQuery()
             : $this->dataTable->query()->whereKey($this->selectedKeys());
-    }
-
-    /**
-     * Get the number of records targeted by a bulk action.
-     */
-    protected function selectedCount(): int
-    {
-        return $this->selectAllResults ? $this->filteredQuery()->count() : count($this->selectedKeys());
     }
 
     /**
