@@ -29,7 +29,8 @@
         'red' => 'bg-red-200/80 text-red-950 dark:bg-red-400/20 dark:text-red-300',
         'violet' => 'bg-violet-200/80 text-violet-950 dark:bg-violet-400/20 dark:text-violet-300',
     ];
-    $headerCell = 'sticky top-0 bg-zinc-100 px-3 py-2 text-xs font-medium whitespace-nowrap text-zinc-600 first:rounded-s-lg last:rounded-e-lg dark:bg-zinc-900 dark:text-zinc-400';
+    // The headings follow the window with a shift the script keeps up to date, see `pinHeader`.
+    $headerCell = '[translate:0_var(--data-table-head,0px)] bg-zinc-100 px-3 py-2 text-xs font-medium whitespace-nowrap text-zinc-600 first:rounded-s-lg last:rounded-e-lg dark:bg-zinc-900 dark:text-zinc-400';
     // Row height: the cell padding, the least height of the first cell and the size of its image.
     [$cellPadding, $rowHeight, $imageSize] = match ($livewire->currentDensity) {
         'compact' => ['py-0.5', 'min-h-7', 'size-6 rounded-md'],
@@ -51,15 +52,15 @@
     <x-data-table.toolbar :$livewire :$table />
 
     {{--
-        The page scrolls, not the table, and the column headers stick to the top of the window.
-        A scrolling wrapper would trap the sticky header, so the table only scrolls sideways
-        on small screens, where it cannot fit.
+        The page scrolls up and down and the table scrolls sideways, so a wide table never makes the
+        whole page scroll sideways. A wrapper that scrolls traps `position: sticky`, so the column
+        headers are kept at the top of the window by the script instead.
     --}}
-    <div class="overflow-x-auto lg:overflow-visible">
+    <div data-table-scroll class="overflow-x-auto">
         <table class="w-full min-w-max border-separate border-spacing-0 [&_tbody_tr:last-child_td]:border-b-0">
             <thead>
                 <tr>
-                    <th class="{{ $headerCell }} left-0 z-30 w-10 !pe-1 text-left">
+                    <th class="{{ $headerCell }} sticky left-0 z-30 w-10 !pe-1 text-left">
                         <div class="flex items-center">
                             <flux:checkbox
                                 aria-label="{{ __('Select all :count on page', ['count' => count($pageKeys)]) }}"
@@ -148,7 +149,7 @@
                         </div>
                     </th>
 
-                    <th class="{{ $headerCell }} z-20 text-left sm:left-10" @if ($primary->sortKey) aria-sort="{{ $ariaSort($primary->sortKey) }}" @endif>
+                    <th class="{{ $headerCell }} sticky z-20 text-left sm:left-10" @if ($primary->sortKey) aria-sort="{{ $ariaSort($primary->sortKey) }}" @endif>
                         <span x-bind:style="count > 0 && 'visibility: hidden'">
                             @if ($primary->sortKey)
                                 <button type="button" wire:click="sort('{{ $primary->sortKey }}')" class="{{ $sortButton }}">
@@ -173,7 +174,7 @@
                             data-column="{{ $columnKey }}"
                             data-min-width="{{ $column->minWidth }}"
                             style="{{ $widthStyle($columnKey) }}"
-                            @class([$headerCell, 'group/head z-10 overflow-hidden text-ellipsis', 'text-right' => $column->align === 'end', 'text-left' => $column->align !== 'end'])
+                            @class([$headerCell, 'group/head relative z-10 overflow-hidden text-ellipsis', 'text-right' => $column->align === 'end', 'text-left' => $column->align !== 'end'])
                             @if ($column->sortKey) aria-sort="{{ $ariaSort($column->sortKey) }}" @endif
                         >
                             {{-- Drag to resize the column, double click to let it fit its content again. --}}
@@ -201,7 +202,7 @@
                         </th>
                     @endforeach
 
-                    <th class="{{ $headerCell }} right-0 z-30 w-10">
+                    <th class="{{ $headerCell }} sticky right-0 z-30 w-10">
                         <span class="sr-only">{{ __('Actions') }}</span>
 
                         <div x-show="count > 0" x-cloak class="absolute inset-y-0 right-3 flex w-max items-center bg-zinc-100 ps-3 dark:bg-zinc-900">

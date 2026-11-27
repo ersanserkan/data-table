@@ -240,8 +240,50 @@ document.addEventListener('alpine:init', () => {
         collapsedGroups: [],
         pending: { key: '', record: null, recordTitle: '', title: '', message: '' },
 
+        stopPinningHeader: null,
+
         init() {
             this.table = this.$el;
+
+            // The table scrolls sideways inside a wrapper, which keeps `position: sticky` from holding
+            // the column headers at the top of the window. They are shifted down by hand instead.
+            const pin = () => this.pinHeader();
+            const stopFollowingUpdates = Livewire.hook('morphed', ({ component }) => {
+                if (component.el === this.$wire.$el) {
+                    pin();
+                }
+            });
+
+            window.addEventListener('scroll', pin, { passive: true });
+            window.addEventListener('resize', pin);
+
+            this.stopPinningHeader = () => {
+                window.removeEventListener('scroll', pin);
+                window.removeEventListener('resize', pin);
+                stopFollowingUpdates();
+            };
+
+            pin();
+        },
+
+        destroy() {
+            this.stopPinningHeader?.();
+        },
+
+        // Shifts the column headers by how far the table has scrolled above the window, and never
+        // past the end of the table.
+        pinHeader() {
+            const wrapper = this.table.querySelector(':scope > [data-table-scroll]');
+            const header = wrapper?.querySelector('thead');
+
+            if (! header) {
+                return;
+            }
+
+            const { top, height } = wrapper.getBoundingClientRect();
+            const shift = Math.min(Math.max(0, -top), Math.max(0, height - header.offsetHeight));
+
+            wrapper.style.setProperty('--data-table-head', `${Math.round(shift)}px`);
         },
 
         // Folded groups are only remembered until the page is left.
