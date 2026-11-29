@@ -48,14 +48,18 @@
 {{-- Views as tabs, for a table that asks for them. A narrow screen keeps the menu below. --}}
 @if ($table->hasViewTabs)
     <div
-        class="hidden items-center gap-1 border-b border-zinc-200 ps-2 pe-[3px] sm:flex dark:border-zinc-700"
+        class="hidden items-center gap-1 border-b border-zinc-200 px-[3px] py-0.5 sm:flex dark:border-zinc-700 [&_div:has(+ui-tabs-scroll-area)]:hidden"
         {{-- The counts load once the page is drawn, and again after an action emptied them. --}}
         @if ($table->hasViewCounts) x-effect="Object.keys($wire.viewCounts).length === 0 && $wire.loadViewCounts()" @endif
     >
         <div class="min-w-0 flex-1" x-effect="$wire.view; $nextTick(() => $el.querySelector('[data-selected]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))">
             {{-- Flux looks for a tab's group and panel whenever the tabs change, so each view gets an empty one. --}}
             <flux:tab.group>
-            <flux:tabs scrollable scrollable:fade scrollable:scrollbar="hide" aria-label="{{ __('Views') }}" wire:sort="reorderView">
+            {{--
+                A view is its name and its count side by side. The selected one joins them into a single
+                badge of two parts, a darker grey for the name and a lighter one for the count, instead of Flux's line under the tab.
+            --}}
+            <flux:tabs scrollable scrollable:fade scrollable:scrollbar="hide" aria-label="{{ __('Views') }}" wire:sort="reorderView" class="h-8! items-center gap-1! border-b-0!">
                 @foreach ($viewLabels as $viewKey => $viewLabel)
                     <flux:tab
                         :name="'view-tab-'.$viewKey"
@@ -64,16 +68,29 @@
                         wire:click="selectView('{{ $viewKey }}')"
                         wire:key="view-tab-{{ $viewKey }}"
                         wire:sort:item="{{ $viewKey }}"
+                        class="mb-0! h-6 gap-0! overflow-hidden rounded-md border-b-0! px-0! text-[13px]! text-zinc-500! hover:bg-zinc-100 hover:text-zinc-800! data-selected:text-white! dark:text-zinc-400! dark:hover:bg-zinc-800 dark:hover:text-white! dark:data-selected:text-white!"
                     >
-                        <span class="max-w-40 truncate">{{ $viewLabel }}</span>
+                        <span class="flex h-full items-center gap-1 ps-2.5 pe-1.5 in-data-selected:bg-zinc-500">
+                            <span class="max-w-40 truncate">{{ $viewLabel }}</span>
 
-                        @if ($defaultViewKey === (string) $viewKey)
-                            <flux:icon name="star" variant="micro" class="size-3.5 text-amber-500" aria-label="{{ __('Default view') }}" />
+                            @if ($defaultViewKey === (string) $viewKey)
+                                <flux:icon name="star" variant="micro" class="size-3.5 text-amber-500" aria-label="{{ __('Default view') }}" />
+                            @endif
+                        </span>
+
+                        @if ($table->hasViewCounts)
+                            <span class="flex h-full items-center ps-1 pe-1.5 in-data-selected:bg-zinc-200 in-data-selected:pe-0 in-data-selected:ps-0 dark:in-data-selected:bg-zinc-700">
+                                @if (isset($livewire->viewCounts[(string) $viewKey]))
+                                    <flux:badge size="sm" color="zinc" class="min-w-[38px] justify-center tabular-nums in-data-selected:mx-[5px] in-data-selected:bg-transparent! in-data-selected:text-zinc-900! dark:in-data-selected:text-white!">{{ $livewire->viewCounts[(string) $viewKey] }}</flux:badge>
+                                @else
+                                    {{-- Holds the badge's place until the counts arrive: a badge is at least this wide, so nothing moves. --}}
+                                    <flux:skeleton animate="shimmer" class="h-6 w-[38px] rounded-md" />
+                                @endif
+                            </span>
+                        @else
+                            {{-- Without counts the name is the whole badge. --}}
+                            <span class="h-full w-1 in-data-selected:bg-zinc-500"></span>
                         @endif
-
-                        @isset($livewire->viewCounts[(string) $viewKey])
-                            <flux:badge size="sm" color="zinc" class="tabular-nums">{{ $livewire->viewCounts[(string) $viewKey] }}</flux:badge>
-                        @endisset
                     </flux:tab>
                 @endforeach
             </flux:tabs>
@@ -165,9 +182,11 @@
                             <flux:icon name="star" variant="micro" class="ms-1 inline size-3.5 text-amber-500" aria-label="{{ __('Default view') }}" />
                         @endif
 
-                        @isset($livewire->viewCounts[(string) $viewKey])
-                            <span class="ms-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-zinc-100 px-1.5 text-[11px] leading-none font-medium text-zinc-600 tabular-nums dark:bg-zinc-700 dark:text-zinc-300">{{ $livewire->viewCounts[(string) $viewKey] }}</span>
-                        @endisset
+                        @if (isset($livewire->viewCounts[(string) $viewKey]))
+                            <span class="ms-1.5 inline-flex h-[18px] min-w-[30px] items-center justify-center rounded-full bg-zinc-100 px-1.5 text-[11px] leading-none font-medium text-zinc-600 tabular-nums dark:bg-zinc-700 dark:text-zinc-300">{{ $livewire->viewCounts[(string) $viewKey] }}</span>
+                        @elseif ($table->hasViewCounts)
+                            <flux:skeleton animate="shimmer" class="ms-1.5 inline-block h-[18px] w-[30px] rounded-full align-middle" />
+                        @endif
                     </flux:menu.radio>
 
                     {{-- Actions for the selected view live behind its three dots --}}
@@ -221,7 +240,10 @@
 </flux:dropdown>
     </div>
 
-    {{-- The search box sits flush in the toolbar: a Flux input without its own border, shadow or background. --}}
+    {{--
+        The search box sits flush in the toolbar: a Flux input without its own border, shadow or background,
+        and without a focus ring, whether that is the browser's outline or one the app gives its Flux fields.
+    --}}
     <flux:input
         size="sm"
         icon="magnifying-glass"
@@ -232,7 +254,7 @@
         aria-label="{{ __($table->searchPlaceholder) }}"
         autocomplete="off"
         class="min-w-0 flex-1"
-        class:input="!border-transparent !bg-transparent !shadow-none"
+        class:input="!border-transparent !bg-transparent !shadow-none focus:!ring-0 focus:!ring-offset-0 focus:!outline-none"
     />
 
     <div class="flex items-center gap-0.5">

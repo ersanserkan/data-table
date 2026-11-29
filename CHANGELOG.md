@@ -4,6 +4,21 @@ All notable changes to this package are listed here, newest first. The format fo
 
 While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
 
+## 0.3.2 - 2026-11-29
+
+### Changed
+
+- The selected view tab is one badge of two parts, a darker grey for its name and a lighter one for its count, instead of a line under the tab.
+- While the counts of the views are loading, a placeholder holds the place of each count, in the tabs and in the menu.
+
+### Fixed
+
+- The search box of the toolbar shows no ring when focused, as before 0.3.0. Since it became a Flux input it picked up the browser's outline, or the ring an app gives its Flux fields.
+
+### Upgrading
+
+- Clear your compiled views and rebuild your assets.
+
 ## 0.3.1 - 2026-11-28
 
 ### Changed
