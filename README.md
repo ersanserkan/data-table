@@ -22,7 +22,7 @@ protected function table(): Table
 - PHP 8.3+
 - Laravel 12 or 13
 - Livewire 4.1+
-- Flux 2.13+ and Flux Pro 2.22+
+- Flux and Flux Pro 2.22+
 - Tailwind CSS 4
 - The `intl` PHP extension, for `money()` and `number()` columns
 
