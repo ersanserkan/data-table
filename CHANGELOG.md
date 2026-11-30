@@ -4,6 +4,18 @@ All notable changes to this package are listed here, newest first. The format fo
 
 While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
 
+## 0.4.0 - 2026-11-30
+
+### Changed
+
+- The package's migrations are published into the app with the `data-table-migrations` tag instead of being run from the package. Laravel dates a published migration with the moment of publishing, so it runs after the app's own migrations and not at the date the package was written.
+
+### Upgrading
+
+- Change your constraint to `^0.4`. A `^0.3` constraint does not pick this release up.
+- Publish the migrations: `php artisan vendor:publish --tag=data-table-migrations`. The package no longer runs them from its own folder.
+- If your app already ran them from the package, publish and run `php artisan migrate` all the same: the published migrations see that the table and its columns exist and change nothing. The two rows the old run left in your `migrations` table no longer match a file and can be deleted.
+
 ## 0.3.2 - 2026-11-29
 
 ### Changed

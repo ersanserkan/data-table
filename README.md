@@ -42,11 +42,17 @@ The package is installed from its Git repository. Add the repository to your app
 composer require ersanserkan/data-table
 ```
 
-Create the table that holds saved views:
+Publish the migrations of the table that holds saved views, and run them. Laravel dates the published files with the moment of publishing, so they come after the migrations your app already has:
+
+```bash
+php artisan vendor:publish --tag=data-table-migrations
+```
 
 ```bash
 php artisan migrate
 ```
+
+After an update that adds a migration, publish again: the files you already have are left alone and only the new one is copied.
 
 Import the package's stylesheet in your Tailwind stylesheet, after `@import 'tailwindcss'`. It lets Tailwind see the classes the package's views use:
 

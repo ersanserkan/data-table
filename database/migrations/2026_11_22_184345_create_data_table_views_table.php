@@ -11,6 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // An app that ran this migration from the package itself, before it was published, already has the table.
+        if (Schema::hasTable(config('data-table.views.table', 'data_table_views'))) {
+            return;
+        }
+
         Schema::create(config('data-table.views.table', 'data_table_views'), function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
