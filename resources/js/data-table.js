@@ -1,5 +1,14 @@
-// Alpine components of <x-data-table>. Import this file from your app's JavaScript entry point.
-document.addEventListener('alpine:init', () => {
+// Alpine components of <x-data-table>. The table adds this file to its page itself; an app that still
+// imports it from its own JavaScript entry point gets it once all the same.
+// Wrapped in a function so that a page which ends up with the file twice declares nothing twice.
+(() => {
+const registerDataTable = () => {
+    if (window.dataTableIsRegistered) {
+        return;
+    }
+
+    window.dataTableIsRegistered = true;
+
     /**
      * Position a floating panel next to its trigger using fixed coordinates,
      * so it is never clipped by a scrollable ancestor such as the table body.
@@ -576,4 +585,12 @@ document.addEventListener('alpine:init', () => {
             }
         },
     }));
-});
+};
+
+// On a page reached later, such as with wire:navigate, Alpine has already started.
+if (window.Alpine) {
+    registerDataTable();
+} else {
+    document.addEventListener('alpine:init', registerDataTable);
+}
+})();

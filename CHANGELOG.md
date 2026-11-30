@@ -4,6 +4,22 @@ All notable changes to this package are listed here, newest first. The format fo
 
 While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
 
+## 0.5.0 - 2026-11-30
+
+### Added
+
+- `php artisan data-table:install` sets the package up: it publishes the migrations and offers to run them, adds the package's stylesheet to the app's Tailwind stylesheet, and warns when no view has `<flux:toast />`.
+
+### Changed
+
+- The table adds its script to the page itself, served from the package at `data-table/data-table.js`. An app no longer imports it from its JavaScript entry point.
+
+### Upgrading
+
+- Change your constraint to `^0.5`. A `^0.4` constraint does not pick this release up.
+- Remove the import of `data-table.js` from your JavaScript entry point and rebuild your assets. Leaving it does no harm: the script only registers once.
+- Clear your compiled views.
+
 ## 0.4.1 - 2026-11-30
 
 ### Changed

@@ -1,4 +1,4 @@
-/* Import this file from your app's Tailwind stylesheet, after `@import 'tailwindcss'`. */
+/* Import this file from your app's Tailwind stylesheet, after `@import 'tailwindcss'`. `php artisan data-table:install` adds the line. */
 
 /* Lets Tailwind see the classes used by the package's views. */
 @source '../views';

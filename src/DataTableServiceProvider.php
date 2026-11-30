@@ -2,7 +2,10 @@
 
 namespace ErsanSerkan\DataTable;
 
+use ErsanSerkan\DataTable\Console\InstallCommand;
+use ErsanSerkan\DataTable\Http\ScriptController;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
 class DataTableServiceProvider extends ServiceProvider
@@ -31,8 +34,12 @@ class DataTableServiceProvider extends ServiceProvider
         Blade::component('data-table::toolbar', 'data-table.toolbar');
         Blade::component('data-table::dialogs', 'data-table.dialogs');
 
+        // The table's script is served by the package and added to the page by the table itself.
+        Route::get('data-table/data-table.js', ScriptController::class)->name('data-table.script');
+
         if ($this->app->runningInConsole()) {
             $this->publishesMigrations($this->unpublishedMigrations(), 'data-table-migrations');
+            $this->commands([InstallCommand::class]);
         }
 
         // Published translations are loaded after the package's own, so they win. The app's own lang files win over both.

@@ -42,7 +42,21 @@ The package is installed from its Git repository. Add the repository to your app
 composer require ersanserkan/data-table
 ```
 
-Publish the migrations of the table that holds saved views, and run them. Laravel dates the published files with the moment of publishing, so they come after the migrations your app already has:
+Then set it up:
+
+```bash
+php artisan data-table:install
+```
+
+The command publishes the migrations of the table that holds saved views and offers to run them, adds the package's stylesheet to `resources/css/app.css`, and tells you when your layout lacks `<flux:toast />`, which the table needs for its messages. Rebuild your assets afterwards. The table's script needs no setup: the table adds it to its page itself.
+
+Pass `--css=` when your Tailwind stylesheet is somewhere else, and `--migrate` to run the migrations without being asked. After an update that adds a migration, run the command again: what is already in place is left alone.
+
+### By hand
+
+The command does nothing you cannot do yourself.
+
+Publish the migrations and run them. Laravel dates the published files with the moment of publishing, so they come after the migrations your app already has:
 
 ```bash
 php artisan vendor:publish --tag=data-table-migrations
@@ -52,21 +66,13 @@ php artisan vendor:publish --tag=data-table-migrations
 php artisan migrate
 ```
 
-After an update that adds a migration, publish again: the files you already have are left alone and only the new one is copied.
-
 Import the package's stylesheet in your Tailwind stylesheet, after `@import 'tailwindcss'`. It lets Tailwind see the classes the package's views use:
 
 ```css
 @import '../../vendor/ersanserkan/data-table/resources/css/data-table.css';
 ```
 
-Import the package's Alpine components in your JavaScript entry point:
-
-```js
-import '../../vendor/ersanserkan/data-table/resources/js/data-table.js';
-```
-
-Rebuild your assets. Messages from actions are shown as Flux toasts, so your layout needs `<flux:toast />`.
+Rebuild your assets, and make sure your layout has `<flux:toast />`.
 
 ## Quick start
 
