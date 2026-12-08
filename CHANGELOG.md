@@ -4,6 +4,17 @@ All notable changes to this package are listed here, newest first. The format fo
 
 While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
 
+## 0.6.0 - 2026-12-09
+
+### Changed
+
+- The density choice is off until a table asks for it with `Table::density()`. Without it the rows keep the default density, also in views saved with another one, and the display menu has no density row.
+
+### Fixed
+
+- A header action marked `danger()` is red when it is shown as a button too, not only inside the menu. A primary one is a red button, any other has red text.
+- The display menu no longer draws a line above the columns when there are no settings over them.
+
 ## 0.5.4 - 2026-12-09
 
 ### Changed

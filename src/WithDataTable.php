@@ -276,12 +276,13 @@ trait WithDataTable
     }
 
     /**
-     * Get the row density in use: compact, default or comfortable.
+     * Get the row density in use: compact, default or comfortable. A table without the density
+     * choice always uses its default.
      */
     #[Computed]
     public function currentDensity(): string
     {
-        return in_array($this->density, ['compact', 'default', 'comfortable'], true)
+        return $this->dataTable->hasDensity && in_array($this->density, ['compact', 'default', 'comfortable'], true)
             ? $this->density
             : $this->dataTable->defaultDensity;
     }
@@ -846,7 +847,7 @@ trait WithDataTable
      */
     public function setDensity(string $density): void
     {
-        if (! in_array($density, ['compact', 'default', 'comfortable'], true)) {
+        if (! $this->dataTable->hasDensity || ! in_array($density, ['compact', 'default', 'comfortable'], true)) {
             return;
         }
 
@@ -2076,7 +2077,7 @@ trait WithDataTable
                 : $table->defaultDirection,
             // Views saved before grouping existed have no group and stay ungrouped.
             'group' => is_string($group) && isset($table->groups[$group]) ? $group : '',
-            'density' => in_array($state['density'] ?? null, ['compact', 'default', 'comfortable'], true)
+            'density' => $table->hasDensity && in_array($state['density'] ?? null, ['compact', 'default', 'comfortable'], true)
                 ? $state['density']
                 : $table->defaultDensity,
             // Views saved before widths existed use the table's own widths.

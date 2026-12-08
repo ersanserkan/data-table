@@ -35,6 +35,8 @@ final class Table
     /** @var 'compact'|'default'|'comfortable' */
     public string $defaultDensity = 'default';
 
+    public bool $hasDensity = false;
+
     /** @var array<string, Toggle> */
     public array $toggles = [];
 
@@ -228,6 +230,17 @@ final class Table
     public function defaultDensity(string $density): self
     {
         $this->defaultDensity = $density;
+
+        return $this;
+    }
+
+    /**
+     * Let the user choose how tall the rows are. Without it the rows keep the default density,
+     * whatever a saved view asks for.
+     */
+    public function density(bool $enabled = true): self
+    {
+        $this->hasDensity = $enabled;
 
         return $this;
     }

@@ -248,7 +248,7 @@ With two or more filters applied, the user can switch between **Match all** and 
 - A **toggle** is an on/off switch that narrows the query while it is on.
 - A **group** puts the records under headings, each with the number of results in it. `label()` names the group in the menu and `title()` computes a heading from one of its records. Use `defaultGroup('status')` to start grouped. Groups order by the column itself, or by a related record's attribute with `orderByRelation('category', 'name')`. Only real database columns can be grouped by.
 
-Users also choose the row density — compact, default or comfortable. Set the starting one with `defaultDensity('compact')`.
+The rows are as tall as `defaultDensity()` says — compact, default or comfortable. `density()` lets users choose between the three in the display menu, and saves their choice with a view.
 
 ## Header actions
 

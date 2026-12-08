@@ -444,28 +444,30 @@
                 </div>
             @endif
 
-            @php($currentDensity = $livewire->currentDensity)
+            @if ($table->hasDensity)
+                @php($currentDensity = $livewire->currentDensity)
 
-            <div class="flex items-center gap-1.5 px-2 py-1">
-                <span class="flex-1">{{ __('Density') }}</span>
+                <div class="flex items-center gap-1.5 px-2 py-1">
+                    <span class="flex-1">{{ __('Density') }}</span>
 
-                <div class="flex items-center gap-0.5" role="radiogroup" aria-label="{{ __('Density') }}">
-                    @foreach (['compact' => ['bars-4', __('Compact')], 'default' => ['bars-3', __('Default')], 'comfortable' => ['bars-2', __('Comfortable')]] as $densityKey => [$densityIcon, $densityLabel])
-                        <flux:button
-                            wire:key="density-{{ $densityKey }}"
-                            size="xs"
-                            icon:variant="outline"
-                            :variant="$currentDensity === $densityKey ? 'filled' : 'ghost'"
-                            :icon="$densityIcon"
-                            wire:click="setDensity('{{ $densityKey }}')"
-                            role="radio"
-                            aria-checked="{{ $currentDensity === $densityKey ? 'true' : 'false' }}"
-                            aria-label="{{ $densityLabel }}"
-                            title="{{ $densityLabel }}"
-                        />
-                    @endforeach
+                    <div class="flex items-center gap-0.5" role="radiogroup" aria-label="{{ __('Density') }}">
+                        @foreach (['compact' => ['bars-4', __('Compact')], 'default' => ['bars-3', __('Default')], 'comfortable' => ['bars-2', __('Comfortable')]] as $densityKey => [$densityIcon, $densityLabel])
+                            <flux:button
+                                wire:key="density-{{ $densityKey }}"
+                                size="xs"
+                                icon:variant="outline"
+                                :variant="$currentDensity === $densityKey ? 'filled' : 'ghost'"
+                                :icon="$densityIcon"
+                                wire:click="setDensity('{{ $densityKey }}')"
+                                role="radio"
+                                aria-checked="{{ $currentDensity === $densityKey ? 'true' : 'false' }}"
+                                aria-label="{{ $densityLabel }}"
+                                title="{{ $densityLabel }}"
+                            />
+                        @endforeach
+                    </div>
                 </div>
-            </div>
+            @endif
 
             @foreach ($table->toggles as $toggle)
                 <div wire:key="toggle-{{ $toggle->key }}" class="flex items-center gap-2 px-2 py-1.5">
@@ -478,7 +480,10 @@
                 </div>
             @endforeach
 
-            <div class="my-1.5 border-t border-zinc-200 dark:border-zinc-700"></div>
+            {{-- The line sets the columns apart from the settings above them, when there are any. --}}
+            @if ($table->sorts !== [] || $table->groups !== [] || $table->hasTrash || $table->hasDensity || $table->toggles !== [])
+                <div class="my-1.5 border-t border-zinc-200 dark:border-zinc-700"></div>
+            @endif
 
             <div class="px-2 py-1 text-xs text-zinc-500 dark:text-zinc-400">{{ __('Columns') }}</div>
 
@@ -553,10 +558,17 @@
                 wire:key="header-{{ $action->key }}"
                 icon:variant="outline"
                 size="sm"
-                :variant="$action->isPrimary ? 'primary' : 'ghost'"
+                :variant="match (true) {
+                    $action->isPrimary && $action->isDanger => 'danger',
+                    $action->isPrimary => 'primary',
+                    default => 'ghost',
+                }"
                 :icon="$action->icon"
                 :href="$action->url"
-                class="!rounded-[10px]"
+                @class([
+                    '!rounded-[10px]',
+                    '!text-red-600 hover:!bg-red-600/10 dark:!text-red-400 dark:hover:!bg-red-400/15' => $action->isDanger && ! $action->isPrimary,
+                ])
                 data-scope="header"
                 data-key="{{ $action->key }}"
                 data-modal="{{ $action->modal }}"
