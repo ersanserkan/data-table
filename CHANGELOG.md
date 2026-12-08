@@ -4,6 +4,12 @@ All notable changes to this package are listed here, newest first. The format fo
 
 While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
 
+## 0.5.4 - 2026-12-09
+
+### Changed
+
+- On a narrow screen the toolbar keeps the views, the search and the filter button. Saving and resetting the view, the export, the columns and the table's actions are in a menu behind three dots, which leaves the search room for its placeholder.
+
 ## 0.5.3 - 2026-12-08
 
 ### Changed

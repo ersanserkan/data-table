@@ -254,8 +254,12 @@
     />
 
     <div class="flex items-center gap-0.5">
-        {{-- Reset and save come first so the filter and column buttons never move when they appear. --}}
+        {{--
+            Reset and save come first so the filter and column buttons never move when they appear.
+            A narrow screen only keeps the filter button, and has everything else in a menu after it.
+        --}}
         @if ($livewire->isModified)
+            <div class="contents max-sm:hidden">
             @if ($livewire->isEditableView)
                 <flux:dropdown align="end">
                         <flux:button icon:variant="outline" size="sm" variant="ghost" class="!rounded-[10px]" icon:trailing="chevron-down">{{ __('Save') }}</flux:button>
@@ -274,6 +278,7 @@
             @endif
 
             <flux:button icon:variant="outline" size="sm" variant="ghost" class="!rounded-[10px]" icon="arrow-uturn-left" wire:click="resetView" aria-label="{{ __('Reset view') }}" title="{{ __('Reset view') }}" />
+            </div>
         @endif
 
         @if ($table->filters !== [])
@@ -299,7 +304,7 @@
                 size="sm"
                 variant="ghost"
                 icon="arrow-down-tray"
-                class="!rounded-[10px]"
+                class="!rounded-[10px] max-sm:hidden"
                 wire:click="export"
                 aria-label="{{ $exportLabel }}"
                 title="{{ $exportLabel }}"
@@ -307,7 +312,8 @@
         @endif
 
         <flux:dropdown align="end">
-                <flux:button icon:variant="outline" size="sm" variant="ghost" class="!rounded-[10px]" icon="view-columns" aria-label="{{ __('Sort and edit columns') }}" title="{{ __('Sort and edit columns') }}" />
+                {{-- On a narrow screen the button takes no room and the menu presses it, so the panel still has something to hang on. --}}
+                <flux:button icon:variant="outline" size="sm" variant="ghost" class="!rounded-[10px] max-sm:invisible max-sm:!w-0 max-sm:!p-0" icon="view-columns" x-ref="columnsButton" aria-label="{{ __('Sort and edit columns') }}" title="{{ __('Sort and edit columns') }}" />
             <flux:popover class="w-64 p-1.5 text-[13px]">
 
             @if ($table->sorts !== [])
@@ -513,6 +519,7 @@
         @php($headerMenuActions = array_filter($table->headerActions, fn ($action) => ! $action->isPrimary))
         @php($headerButtons = [...(count($headerMenuActions) === 1 ? $headerMenuActions : []), ...array_filter($table->headerActions, fn ($action) => $action->isPrimary)])
 
+        <div class="contents max-sm:hidden">
         @if (count($headerMenuActions) > 1)
             <flux:dropdown align="end">
                 <flux:button icon:variant="outline" size="sm" variant="ghost" class="!rounded-[10px]" icon="ellipsis-horizontal" aria-label="{{ __('More actions') }}" title="{{ __('More actions') }}" />
@@ -562,6 +569,59 @@
                 <span @class(['max-sm:sr-only' => $action->icon !== null])>{{ $action->label }}</span>
             </flux:button>
         @endforeach
+        </div>
+
+        {{-- The narrow screen's menu: saving and resetting the view, the export, the columns and the table's actions. --}}
+        <div class="sm:hidden">
+            <flux:dropdown align="end">
+                <flux:button icon:variant="outline" size="sm" variant="ghost" class="!rounded-[10px]" icon="ellipsis-horizontal" aria-label="{{ __('More actions') }}" title="{{ __('More actions') }}" />
+
+                <flux:menu class="min-w-[13rem]">
+                    @if ($livewire->isModified)
+                        @if ($livewire->isEditableView)
+                            <flux:menu.item icon="check" icon:variant="outline" wire:click="updateView">{{ __('Update view') }}</flux:menu.item>
+                        @endif
+
+                        <flux:menu.item icon="plus" icon:variant="outline" x-on:click="$wire.viewName = ''; $flux.modal('data-table-save-view').show()">
+                            {{ __('Save as new view') }}
+                        </flux:menu.item>
+
+                        <flux:menu.item icon="arrow-uturn-left" icon:variant="outline" wire:click="resetView">{{ __('Reset view') }}</flux:menu.item>
+
+                        <flux:menu.separator />
+                    @endif
+
+                    @if ($table->exportName !== null)
+                        <flux:menu.item icon="arrow-down-tray" icon:variant="outline" wire:click="export">{{ $exportLabel }}</flux:menu.item>
+                    @endif
+
+                    {{-- Pressed a moment later, once the click that closes this menu is over. --}}
+                    <flux:menu.item icon="view-columns" icon:variant="outline" x-on:click="setTimeout(() => $refs.columnsButton.click(), 50)">
+                        {{ __('Sort and edit columns') }}
+                    </flux:menu.item>
+
+                    @if ($table->headerActions !== [])
+                        <flux:menu.separator />
+
+                        @foreach ($table->headerActions as $action)
+                            <flux:menu.item
+                                wire:key="header-narrow-{{ $action->key }}"
+                                icon:variant="outline"
+                                :icon="$action->icon"
+                                :variant="$action->isDanger ? 'danger' : 'default'"
+                                :href="$action->url"
+                                data-scope="header"
+                                data-key="{{ $action->key }}"
+                                data-modal="{{ $action->modal }}"
+                                data-confirm-title="{{ $action->confirmTitle }}"
+                                data-confirm-message="{{ $action->confirmMessage }}"
+                                x-on:click="runAction($el)"
+                            >{{ $action->label }}</flux:menu.item>
+                        @endforeach
+                    @endif
+                </flux:menu>
+            </flux:dropdown>
+        </div>
     </div>
 </div>
 
