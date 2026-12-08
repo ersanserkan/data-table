@@ -51,7 +51,7 @@
 {{-- Views as tabs, for a table that asks for them. A narrow screen keeps the menu below. --}}
 @if ($table->hasViewTabs)
     <div
-        class="hidden items-center gap-1 border-b border-zinc-200 px-[3px] py-0.5 sm:flex dark:border-zinc-700 [&_div:has(+ui-tabs-scroll-area)]:hidden"
+        class="hidden items-center gap-1 border-b border-zinc-200 px-1.5 sm:flex dark:border-zinc-700 [&_div:has(+ui-tabs-scroll-area)]:hidden"
         {{-- The counts load once the page is drawn, and again after an action emptied them. --}}
         @if ($table->hasViewCounts) x-effect="Object.keys($wire.viewCounts).length === 0 && $wire.loadViewCounts()" @endif
     >
@@ -59,10 +59,10 @@
             {{-- Flux looks for a tab's group and panel whenever the tabs change, so each view gets an empty one. --}}
             <flux:tab.group>
             {{--
-                A view is its name and its count side by side. The selected one joins them into a single
-                badge of two parts, a darker grey for the name and a lighter one for the count, instead of Flux's line under the tab.
+                A view is its name with its count beside it as a plain, fainter number. The selected one
+                is a soft grey pill with darker text, instead of Flux's line under the tab.
             --}}
-            <flux:tabs scrollable scrollable:fade scrollable:scrollbar="hide" aria-label="{{ __('Views') }}" wire:sort="reorderView" class="h-8! items-center gap-1! border-b-0!">
+            <flux:tabs scrollable scrollable:fade scrollable:scrollbar="hide" aria-label="{{ __('Views') }}" wire:sort="reorderView" class="h-9! items-center gap-0.5! border-b-0!">
                 @foreach ($viewLabels as $viewKey => $viewLabel)
                     <flux:tab
                         :name="'view-tab-'.$viewKey"
@@ -71,28 +71,21 @@
                         wire:click="selectView('{{ $viewKey }}')"
                         wire:key="view-tab-{{ $viewKey }}"
                         wire:sort:item="{{ $viewKey }}"
-                        class="mb-0! h-6 gap-0! overflow-hidden rounded-md border-b-0! px-0! text-[13px]! text-zinc-500! hover:bg-zinc-100 hover:text-zinc-800! data-selected:text-white! dark:text-zinc-400! dark:hover:bg-zinc-800 dark:hover:text-white! dark:data-selected:text-white!"
+                        class="mb-0! h-7 gap-1.5! rounded-md border-b-0! px-2.5! text-[13px]! font-normal! text-zinc-500! hover:bg-zinc-100 hover:text-zinc-800! data-selected:bg-zinc-200/80 data-selected:font-medium! data-selected:text-zinc-900! dark:text-zinc-400! dark:hover:bg-white/5 dark:hover:text-white! dark:data-selected:bg-white/10 dark:data-selected:text-white!"
                     >
-                        <span class="flex h-full items-center gap-1 ps-2.5 pe-1.5 in-data-selected:bg-zinc-500">
-                            <span class="max-w-40 truncate">{{ $viewLabel }}</span>
+                        <span class="max-w-40 truncate">{{ $viewLabel }}</span>
 
-                            @if ($defaultViewKey === (string) $viewKey)
-                                <flux:icon name="star" variant="micro" class="size-3.5 text-amber-500" aria-label="{{ __('Default view') }}" />
-                            @endif
-                        </span>
+                        @if ($defaultViewKey === (string) $viewKey)
+                            <flux:icon name="star" variant="micro" class="size-3.5 text-amber-500" aria-label="{{ __('Default view') }}" />
+                        @endif
 
                         @if ($table->hasViewCounts)
-                            <span class="flex h-full items-center ps-1 pe-1.5 in-data-selected:bg-zinc-200 in-data-selected:pe-0 in-data-selected:ps-0 dark:in-data-selected:bg-zinc-700">
-                                @if (isset($livewire->viewCounts[(string) $viewKey]))
-                                    <flux:badge size="sm" color="zinc" class="min-w-[38px] justify-center tabular-nums in-data-selected:mx-[5px] in-data-selected:bg-transparent! in-data-selected:text-zinc-900! dark:in-data-selected:text-white!">{{ $livewire->viewCounts[(string) $viewKey] }}</flux:badge>
-                                @else
-                                    {{-- Holds the badge's place until the counts arrive: a badge is at least this wide, so nothing moves. --}}
-                                    <flux:skeleton animate="shimmer" class="h-6 w-[38px] rounded-md" />
-                                @endif
-                            </span>
-                        @else
-                            {{-- Without counts the name is the whole badge. --}}
-                            <span class="h-full w-1 in-data-selected:bg-zinc-500"></span>
+                            @if (isset($livewire->viewCounts[(string) $viewKey]))
+                                <span class="min-w-6 text-start text-xs font-normal text-zinc-400 tabular-nums in-data-selected:text-zinc-600 dark:text-zinc-500 dark:in-data-selected:text-zinc-400">{{ $livewire->viewCounts[(string) $viewKey] }}</span>
+                            @else
+                                {{-- Holds the number's place until the counts arrive: a count is at least this wide, so nothing moves. --}}
+                                <flux:skeleton animate="shimmer" class="h-3 w-6 rounded-sm" />
+                            @endif
                         @endif
                     </flux:tab>
                 @endforeach

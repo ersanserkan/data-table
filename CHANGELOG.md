@@ -4,6 +4,12 @@ All notable changes to this package are listed here, newest first. The format fo
 
 While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
 
+## 0.5.3 - 2026-12-08
+
+### Changed
+
+- The selected view tab is a soft grey pill with darker text, and the count of a view is a plain, fainter number beside its name where it was a badge.
+
 ## 0.5.2 - 2026-12-08
 
 ### Changed
