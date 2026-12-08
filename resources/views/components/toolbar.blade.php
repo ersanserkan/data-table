@@ -31,8 +31,11 @@
     $currentSort = $livewire->currentSort;
     $currentDirection = $livewire->currentDirection;
     $activeToggles = $livewire->toggles;
-    $floatingPanel = 'fixed z-40 overflow-y-auto rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg dark:border-zinc-600 dark:bg-zinc-800';
-    $optionRow = 'flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-zinc-100 focus-visible:bg-zinc-100 dark:hover:bg-zinc-700 dark:focus-visible:bg-zinc-700';
+    // The floating panels and their rows are drawn like the list of a Flux select.
+    $floatingPanel = 'fixed z-40 overflow-y-auto rounded-lg border border-zinc-200 bg-white p-[.3125rem] shadow-xs dark:border-zinc-600 dark:bg-zinc-700';
+    $optionRow = 'flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm font-medium text-zinc-800 outline-none hover:bg-zinc-100 focus-visible:bg-zinc-100 dark:text-white dark:hover:bg-zinc-600 dark:focus-visible:bg-zinc-600';
+    $emptyRow = 'px-2 py-1.5 text-sm font-medium text-zinc-500 dark:text-zinc-300';
+    $panelDivider = '-mx-[.3125rem] my-[.3125rem] border-t border-zinc-200 dark:border-zinc-600';
 @endphp
 
 {{-- Views, search, filters, sort and columns, save --}}
@@ -696,15 +699,13 @@
 
 {{-- The list of filters. Pointing at one opens its values beside it. --}}
 <div x-show="open === 'menu'" x-cloak wire:ignore.self data-filter-panel="menu" class="{{ $floatingPanel }} w-56">
-    <flux:input
-        size="sm"
-        icon="magnifying-glass"
+    <flux:select.search
+        :clearable="false"
         x-model="menuTerm"
         x-ref="menuSearch"
         placeholder="{{ __('Add filter...') }}"
         aria-label="{{ __('Add filter') }}"
         autocomplete="off"
-        class="mb-1.5"
     />
 
     @foreach ($filterDefinitions as $filterKey => $definition)
@@ -715,7 +716,7 @@
             x-show="! menuTerm || $el.dataset.label.includes(menuTerm.toLowerCase())"
             x-on:mouseenter="showValues('{{ $filterKey }}', $el)"
             x-on:click="showValues('{{ $filterKey }}', $el)"
-            x-bind:class="sub === '{{ $filterKey }}' && 'bg-zinc-100 dark:bg-zinc-700'"
+            x-bind:class="sub === '{{ $filterKey }}' && 'bg-zinc-100 dark:bg-zinc-600'"
             class="{{ $optionRow }}"
         >
             <span class="min-w-0 flex-1 truncate">{{ $definition['label'] }}</span>
@@ -748,7 +749,7 @@
                 >{{ $presetLabel }}</button>
             @endforeach
 
-            <div class="my-1.5 border-t border-zinc-200 dark:border-zinc-700"></div>
+            <div class="{{ $panelDivider }}"></div>
 
             @php($isRange = ($activeFilters[$filterKey]['operator'] ?? null) === 'between' && $selectedValues !== [])
             @php($rangeValue = $isRange ? $selectedValues[0].'/'.($selectedValues[1] ?? $selectedValues[0]) : '')
@@ -865,35 +866,33 @@
                 x-effect="isShown({{ Js::from($filterKey) }}) && load()"
                 data-chosen="{{ json_encode($definition['options']) }}"
             >
-                <flux:input
-                    size="sm"
-                    icon="magnifying-glass"
+                <flux:select.search
+                    :clearable="false"
                     x-model="query"
                     x-on:input.debounce.300ms="search()"
                     placeholder="{{ __('Filter...') }}"
                     aria-label="{{ __('Search :filter', ['filter' => Str::lower($definition['label'])]) }}"
                     autocomplete="off"
-                    class="mb-1.5"
                 />
 
                 <div class="max-h-64 overflow-y-auto" x-bind:class="isSearching && 'opacity-60'">
                     <template x-for="option in rows" x-bind:key="option.value">
-                        <div class="group/value flex items-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700">
+                        <div class="flex items-center rounded-md text-sm font-medium text-zinc-800 hover:bg-zinc-100 dark:text-white dark:hover:bg-zinc-600">
                             <button
                                 type="button"
                                 role="checkbox"
                                 x-bind:aria-checked="isChosen(option.value) ? 'true' : 'false'"
                                 x-bind:aria-label="option.label"
                                 x-on:click="$wire.toggleFilterValue(key, option.value)"
-                                class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg outline-sky-600 focus-visible:outline-2"
+                                class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md outline-sky-600 focus-visible:outline-2"
                             >
                                 <span
-                                    class="flex size-4 items-center justify-center rounded-[5px] border"
+                                    class="flex size-[1.125rem] items-center justify-center rounded-[.3rem] border"
                                     x-bind:class="isChosen(option.value)
-                                        ? 'border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900'
-                                        : 'border-zinc-400 opacity-0 group-hover/value:opacity-100 dark:border-zinc-500'"
+                                        ? 'border-transparent bg-(--color-accent) text-(--color-accent-foreground)'
+                                        : 'border-zinc-300 bg-white dark:border-white/10 dark:bg-white/10'"
                                 >
-                                    <flux:icon name="check" class="size-3" x-show="isChosen(option.value)" />
+                                    <flux:icon name="check" variant="micro" x-show="isChosen(option.value)" />
                                 </span>
                             </button>
 
@@ -901,24 +900,22 @@
                                 type="button"
                                 x-on:click="$wire.toggleFilterValue(key, option.value); close()"
                                 x-text="option.label"
-                                class="min-w-0 flex-1 cursor-pointer truncate rounded-lg py-1.5 pe-2 text-left outline-sky-600 focus-visible:outline-2"
+                                class="min-w-0 flex-1 cursor-pointer truncate rounded-md py-1.5 pe-2 text-start outline-sky-600 focus-visible:outline-2"
                             ></button>
                         </div>
                     </template>
 
-                    <p x-show="isLoaded && rows.length === 0" x-cloak class="px-2 py-1.5 text-zinc-500">{{ __('No options') }}</p>
-                    <p x-show="hasMore" x-cloak class="px-2 py-1.5 text-xs text-zinc-500">{{ __('Type to search for more') }}</p>
+                    <p x-show="isLoaded && rows.length === 0" x-cloak class="{{ $emptyRow }}">{{ __('No options') }}</p>
+                    <p x-show="hasMore" x-cloak class="px-2 py-1.5 text-xs text-zinc-500 dark:text-zinc-300">{{ __('Type to search for more') }}</p>
                 </div>
             </div>
         @else
-            <flux:input
-                size="sm"
-                icon="magnifying-glass"
+            <flux:select.search
+                :clearable="false"
                 x-model="term"
                 placeholder="{{ __('Filter...') }}"
                 aria-label="{{ __('Search :filter', ['filter' => Str::lower($definition['label'])]) }}"
                 autocomplete="off"
-                class="mb-1.5"
             />
 
             <div class="max-h-64 overflow-y-auto">
@@ -929,7 +926,7 @@
                         wire:key="filter-value-{{ $filterKey }}-{{ $value }}"
                         data-label="{{ Str::lower($label) }}"
                         x-show="! term || $el.dataset.label.includes(term.toLowerCase())"
-                        class="group/value flex items-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700"
+                        class="flex items-center rounded-md text-sm font-medium text-zinc-800 hover:bg-zinc-100 dark:text-white dark:hover:bg-zinc-600"
                     >
                         <button
                             type="button"
@@ -937,15 +934,15 @@
                             aria-checked="{{ $isChecked ? 'true' : 'false' }}"
                             aria-label="{{ $label }}"
                             wire:click="toggleFilterValue('{{ $filterKey }}', {{ Js::from((string) $value) }})"
-                            class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg outline-sky-600 focus-visible:outline-2"
+                            class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md outline-sky-600 focus-visible:outline-2"
                         >
                             <span @class([
-                                'flex size-4 items-center justify-center rounded-[5px] border',
-                                'border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900' => $isChecked,
-                                'border-zinc-400 opacity-0 group-hover/value:opacity-100 dark:border-zinc-500' => ! $isChecked,
+                                'flex size-[1.125rem] items-center justify-center rounded-[.3rem] border',
+                                'border-transparent bg-(--color-accent) text-(--color-accent-foreground)' => $isChecked,
+                                'border-zinc-300 bg-white dark:border-white/10 dark:bg-white/10' => ! $isChecked,
                             ])>
                                 @if ($isChecked)
-                                    <flux:icon name="check" class="size-3" />
+                                    <flux:icon name="check" variant="micro" />
                                 @endif
                             </span>
                         </button>
@@ -954,11 +951,11 @@
                             type="button"
                             wire:click="toggleFilterValue('{{ $filterKey }}', {{ Js::from((string) $value) }})"
                             x-on:click="close()"
-                            class="min-w-0 flex-1 cursor-pointer truncate rounded-lg py-1.5 pe-2 text-left outline-sky-600 focus-visible:outline-2"
+                            class="min-w-0 flex-1 cursor-pointer truncate rounded-md py-1.5 pe-2 text-start outline-sky-600 focus-visible:outline-2"
                         >{{ $label }}</button>
                     </div>
                 @empty
-                    <p class="px-2 py-1.5 text-zinc-500">{{ __('No options') }}</p>
+                    <p class="{{ $emptyRow }}">{{ __('No options') }}</p>
                 @endforelse
             </div>
         @endif
@@ -967,7 +964,7 @@
         @if (isset($definition['operators']['empty']) && ! $definition['isText'] && ! $definition['isNumber'])
             @php($activeOperator = isset($appliedFilters[$filterKey]) ? $activeFilters[$filterKey]['operator'] : null)
 
-            <div class="my-1.5 border-t border-zinc-200 dark:border-zinc-700"></div>
+            <div class="{{ $panelDivider }}"></div>
 
             @foreach (['empty', 'not_empty'] as $emptyOperator)
                 <button

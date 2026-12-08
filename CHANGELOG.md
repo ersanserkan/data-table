@@ -4,6 +4,12 @@ All notable changes to this package are listed here, newest first. The format fo
 
 While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
 
+## 0.5.2 - 2026-12-08
+
+### Changed
+
+- The filter menu and the panels of a filter's values are drawn like the list of a Flux select: the same corners, shadow, search field and rows, and a checkbox that is always visible and takes the accent colour when ticked. How they behave is unchanged.
+
 ## 0.5.1 - 2026-12-08
 
 ### Changed
