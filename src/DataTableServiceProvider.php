@@ -38,7 +38,7 @@ class DataTableServiceProvider extends ServiceProvider
         Route::get('data-table/data-table.js', ScriptController::class)->name('data-table.script');
 
         if ($this->app->runningInConsole()) {
-            $this->publishesMigrations($this->unpublishedMigrations(), 'data-table-migrations');
+            $this->publishes($this->unpublishedMigrations(), 'data-table-migrations');
             $this->commands([InstallCommand::class]);
         }
 
@@ -61,21 +61,27 @@ class DataTableServiceProvider extends ServiceProvider
 
     /**
      * Get the package's migrations the app does not have yet, each with the path it is published
-     * to. Laravel dates a published migration with the moment of publishing, so it runs after the
-     * migrations the app already has. One that was published before is known by its name without
-     * the date, and left out, so publishing again after an update only brings the new ones.
+     * to. That path carries the date of this moment instead of the one in the package, so the
+     * migration runs after the ones the app already has. The package sets the date itself, because
+     * Laravel only does so in an app that turned `update_date_on_publish` on. A migration that
+     * was published before is known by its name without the date, and left out, so publishing
+     * again after an update only brings the new ones.
      *
      * @return array<string, string>
      */
     protected function unpublishedMigrations(): array
     {
         $migrations = [];
+        $publishedAt = now();
 
         foreach (glob(__DIR__.'/../database/migrations/*.php') ?: [] as $migration) {
             $name = (string) preg_replace('/^\d{4}_\d{2}_\d{2}_\d{6}_/', '', basename($migration));
 
             if ((glob($this->app->databasePath('migrations/*_'.$name)) ?: []) === []) {
-                $migrations[$migration] = $this->app->databasePath('migrations/'.basename($migration));
+                $migrations[$migration] = $this->app->databasePath('migrations/'.$publishedAt->format('Y_m_d_His').'_'.$name);
+
+                // The package's migrations keep their order: each is a second later than the one before.
+                $publishedAt = $publishedAt->copy()->addSecond();
             }
         }
 

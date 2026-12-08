@@ -11,11 +11,6 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // An app that ran this migration from the package itself, before it was published, already has the table.
-        if (Schema::hasTable(config('data-table.views.table', 'data_table_views'))) {
-            return;
-        }
-
         Schema::create(config('data-table.views.table', 'data_table_views'), function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
@@ -26,6 +21,9 @@ return new class extends Migration
             // it can rename it, change what it shows, or hide it.
             $table->string('preset')->nullable();
             $table->boolean('is_hidden')->default(false);
+            // The view a user's table opens with, and where the user dragged each view to.
+            $table->boolean('is_default')->default(false);
+            $table->unsignedInteger('position')->nullable();
             $table->timestamps();
 
             $table->unique(['user_id', 'table', 'name']);

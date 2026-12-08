@@ -4,6 +4,21 @@ All notable changes to this package are listed here, newest first. The format fo
 
 While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
 
+## 0.5.1 - 2026-12-08
+
+### Changed
+
+- The package has one migration instead of two: it creates the saved views table with every column.
+
+### Fixed
+
+- A published migration is dated with the moment of publishing in every app. It used to keep the package's own date in an app without `database.migrations.update_date_on_publish`, which apps made before Laravel 11 lack.
+
+### Upgrading
+
+- Nothing to do if your app published both migrations: they stay as they are and nothing new is published.
+- The migration no longer checks for an existing table. An app that got the table by running the migrations from the package itself, before 0.4.0, should not run the published one: mark it as run, or drop the table first.
+
 ## 0.5.0 - 2026-11-30
 
 ### Added

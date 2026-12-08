@@ -56,7 +56,7 @@ Pass `--css=` when your Tailwind stylesheet is somewhere else, and `--migrate` t
 
 The command does nothing you cannot do yourself.
 
-Publish the migrations and run them. Laravel dates the published files with the moment of publishing, so they come after the migrations your app already has:
+Publish the migrations and run them. The published files are dated with the moment of publishing, so they come after the migrations your app already has:
 
 ```bash
 php artisan vendor:publish --tag=data-table-migrations
