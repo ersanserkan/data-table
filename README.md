@@ -22,7 +22,7 @@ protected function table(): Table
 - PHP 8.3+
 - Laravel 12 or 13
 - Livewire 4.1+
-- Flux and Flux Pro 2.22+
+- Flux and Flux Pro 2.22+. Flux Pro is a paid product of [Flux](https://fluxui.dev), and every app that uses this package needs a licence of its own.
 - Tailwind CSS 4
 - The `intl` PHP extension, for `money()` and `number()` columns
 
@@ -30,17 +30,19 @@ Saved views belong to the signed-in user, so the table expects an authenticated 
 
 ## Installation
 
-The package is installed from its Git repository. Add the repository to your app's `composer.json`, then require the package:
+The package requires Flux Pro, which Composer gets from Flux's own repository. If your app does not have Flux Pro yet, activate it first with your licence:
 
-```json
-"repositories": [
-    { "type": "vcs", "url": "git@github.com:ersanserkan/data-table.git" }
-]
+```bash
+php artisan flux:activate
 ```
+
+Then require the package:
 
 ```bash
 composer require ersanserkan/data-table
 ```
+
+While the version is below 1.0, a minor release can change existing behaviour. Composer keeps you on the minor version you installed, so read the [changelog](CHANGELOG.md) before you raise the constraint.
 
 Then set it up:
 
@@ -521,4 +523,4 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each release and what to do
 
 ## License
 
-MIT
+The MIT License. See [LICENSE.md](LICENSE.md).

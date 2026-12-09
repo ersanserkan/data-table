@@ -1,8 +1,27 @@
 {
     "name": "ersanserkan/data-table",
     "description": "A reusable Livewire data table with search, filters, sorting, column management, saved views and bulk actions, built with Flux.",
+    "keywords": [
+        "laravel",
+        "livewire",
+        "flux",
+        "data-table",
+        "datatable",
+        "table",
+        "tailwindcss"
+    ],
+    "homepage": "https://github.com/ersanserkan/data-table",
     "type": "library",
     "license": "MIT",
+    "authors": [
+        {
+            "name": "Serkan Ersan"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/ersanserkan/data-table/issues",
+        "source": "https://github.com/ersanserkan/data-table"
+    },
     "require": {
         "php": "^8.3",
         "illuminate/database": "^12.0|^13.0",

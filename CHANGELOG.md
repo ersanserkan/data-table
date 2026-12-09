@@ -4,6 +4,16 @@ All notable changes to this package are listed here, newest first. The format fo
 
 While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
 
+## 0.7.3 - 2026-12-09
+
+### Changed
+
+- The package is installed from Packagist: `composer require ersanserkan/data-table` needs no `repositories` entry any more. An app that has one for this package can remove it.
+
+### Added
+
+- A licence file, and the package's keywords, homepage and support links for Packagist.
+
 ## 0.7.2 - 2026-12-09
 
 ### Fixed
