@@ -790,7 +790,7 @@
     @endforeach
 </div>
 
-{{-- The values of each filter. The checkbox keeps the list open, the label picks the value and closes it. --}}
+{{-- The values of each filter. The checkbox and the label both pick the value and keep the list open. --}}
 @foreach ($filterDefinitions as $filterKey => $definition)
     @php($selectedValues = $activeFilters[$filterKey]['values'] ?? [])
 
@@ -963,7 +963,7 @@
 
                             <button
                                 type="button"
-                                x-on:click="$wire.toggleFilterValue(key, option.value); close()"
+                                x-on:click="$wire.toggleFilterValue(key, option.value)"
                                 x-text="option.label"
                                 class="min-w-0 flex-1 cursor-pointer truncate rounded-md py-1.5 pe-2 text-start outline-sky-600 focus-visible:outline-2"
                             ></button>
@@ -1015,7 +1015,6 @@
                         <button
                             type="button"
                             wire:click="toggleFilterValue('{{ $filterKey }}', {{ Js::from((string) $value) }})"
-                            x-on:click="close()"
                             class="min-w-0 flex-1 cursor-pointer truncate rounded-md py-1.5 pe-2 text-start outline-sky-600 focus-visible:outline-2"
                         >{{ $label }}</button>
                     </div>

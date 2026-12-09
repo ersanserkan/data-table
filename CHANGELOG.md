@@ -4,6 +4,12 @@ All notable changes to this package are listed here, newest first. The format fo
 
 While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
 
+## 0.7.1 - 2026-12-09
+
+### Changed
+
+- Picking a filter value by its label keeps the panel open, as its checkbox does, so several values can be chosen in a row. The panel closes on a click outside it or on Escape.
+
 ## 0.7.0 - 2026-12-09
 
 ### Changed
