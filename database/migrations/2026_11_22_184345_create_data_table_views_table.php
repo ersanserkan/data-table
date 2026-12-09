@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -11,9 +12,14 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create(config('data-table.views.table', 'data_table_views'), function (Blueprint $table) {
+        /** @var class-string<Model> $userModel */
+        $userModel = config('auth.providers.users.model');
+        $user = new $userModel;
+
+        Schema::create(config('data-table.views.table', 'data_table_views'), function (Blueprint $table) use ($user) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            // The column takes the type of the user model's key: a number, a UUID or a ULID.
+            $table->foreignIdFor($user::class, 'user_id')->constrained($user->getTable(), $user->getKeyName())->cascadeOnDelete();
             $table->string('table');
             $table->string('name');
             $table->json('state');

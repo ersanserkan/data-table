@@ -2,7 +2,6 @@
 
 namespace ErsanSerkan\DataTable\Models;
 
-use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -11,7 +10,7 @@ use Illuminate\Support\Carbon;
  * A view of a data table saved by a user, or a user's changes to one of its built-in views.
  *
  * @property int $id
- * @property int $user_id
+ * @property int|string $user_id
  * @property string $table
  * @property string $name
  * @property array<string, mixed> $state
@@ -22,9 +21,15 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['user_id', 'table', 'name', 'state', 'preset', 'is_hidden', 'is_default', 'position'])]
 class DataTableView extends Model
 {
+    /**
+     * The attributes that are mass assignable. A property, not the attribute, as Laravel 12 lacks it.
+     *
+     * @var list<string>
+     */
+    protected $fillable = ['user_id', 'table', 'name', 'state', 'preset', 'is_hidden', 'is_default', 'position'];
+
     /**
      * Get the table that holds the saved views, which the app can rename in its configuration.
      */

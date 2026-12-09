@@ -26,7 +26,7 @@ protected function table(): Table
 - Tailwind CSS 4
 - The `intl` PHP extension, for `money()` and `number()` columns
 
-Saved views belong to the signed-in user, so the table expects an authenticated user.
+Saved views belong to the signed-in user, so the table expects an authenticated user. They are tied to the user model of your `users` auth provider, whatever its table is called and whether its key is a number, a UUID or a ULID.
 
 ## Installation
 

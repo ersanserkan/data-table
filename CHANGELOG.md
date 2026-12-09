@@ -4,6 +4,13 @@ All notable changes to this package are listed here, newest first. The format fo
 
 While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
 
+## 0.7.4 - 2026-12-09
+
+### Fixed
+
+- Saving a view on Laravel 12 failed with a mass assignment error, because the views model used an attribute that only Laravel 13 has.
+- The migration of the saved views no longer needs a `users` table with a numeric key. The column follows the user model of the `users` auth provider: its table, and a UUID or ULID key. Nothing changes for an app whose table already exists.
+
 ## 0.7.3 - 2026-12-09
 
 ### Changed
