@@ -4,6 +4,16 @@ All notable changes to this package are listed here, newest first. The format fo
 
 From 1.0 on the package follows [semantic versioning](https://semver.org): a patch release fixes, a minor release adds, and only a major release changes existing behaviour. The releases before 1.0 did not: there a minor release (0.2 to 0.3) could change existing behaviour.
 
+## 1.2.0 - 2026-12-09
+
+### Added
+
+- `exportable(inlineSelected: true)` shows "Export selected" as a button on the bulk actions bar.
+
+### Deprecated
+
+- `inlineExportSelected()`: use `exportable(inlineSelected: true)` instead. It keeps working until 2.0.
+
 ## 1.1.0 - 2026-12-09
 
 ### Added

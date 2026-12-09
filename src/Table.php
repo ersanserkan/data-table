@@ -517,20 +517,23 @@ final class Table
 
     /**
      * Let the user download the records as a CSV file named after the table, or after the given name.
-     * The callback can limit this to some users, e.g. with a permission check.
+     * The callback can limit this to some users, e.g. with a permission check. With `inlineSelected`
+     * "Export selected" is a button on the bulk actions bar instead of an item in its "More actions" menu.
      *
      * @param  (Closure(): bool)|null  $visible
      */
-    public function exportable(?string $name = null, ?Closure $visible = null): self
+    public function exportable(?string $name = null, ?Closure $visible = null, ?bool $inlineSelected = null): self
     {
         $this->exportName = $visible === null || $visible() ? $name ?? $this->key : null;
+        $this->exportsSelectedInline = $inlineSelected ?? $this->exportsSelectedInline;
 
         return $this;
     }
 
     /**
-     * Show "Export selected" as a button on the bulk actions bar. Without it the action sits in the
-     * bar's "More actions" menu.
+     * Show "Export selected" as a button on the bulk actions bar.
+     *
+     * @deprecated since 1.2.0, use `exportable(inlineSelected: true)` instead.
      */
     public function inlineExportSelected(bool $enabled = true): self
     {
