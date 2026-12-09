@@ -37,6 +37,8 @@ final class Table
 
     public bool $hasDensity = false;
 
+    public bool $hasResizableColumns = false;
+
     /** @var array<string, Toggle> */
     public array $toggles = [];
 
@@ -241,6 +243,17 @@ final class Table
     public function density(bool $enabled = true): self
     {
         $this->hasDensity = $enabled;
+
+        return $this;
+    }
+
+    /**
+     * Let the user drag the columns wider and narrower. Without it the columns keep the widths
+     * the table gives them, whatever a saved view asks for.
+     */
+    public function resizableColumns(bool $enabled = true): self
+    {
+        $this->hasResizableColumns = $enabled;
 
         return $this;
     }

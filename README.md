@@ -125,7 +125,7 @@ The first argument of `Table::make()` is the table's key. Saved views are stored
 
 ## Columns
 
-The primary column is always visible and comes first. The others can be hidden, reordered and resized by the user.
+The primary column is always visible and comes first. The others can be hidden and reordered by the user, and resized when the table has `resizableColumns()`.
 
 ```php
 ->primaryColumn(
@@ -169,7 +169,7 @@ The primary column is always visible and comes first. The others can be hidden, 
 
 A sortable column needs a sort with the same key in `sorts()`.
 
-Users resize a column by dragging the right edge of its heading, and reset it with a double click. The primary column cannot be resized.
+With `resizableColumns()` on the table, users resize a column by dragging the right edge of its heading, and reset it with a double click. The primary column cannot be resized. Without it the columns keep the widths the table gives them, also in views saved with other widths.
 
 A table too wide for its space scrolls sideways on its own, with its headings held at the top of the window. While the end of the table is below the window, a second scrollbar sits at the bottom of the window, so a long list can be scrolled sideways without going to its end first.
 

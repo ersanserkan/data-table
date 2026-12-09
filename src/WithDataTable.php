@@ -288,14 +288,18 @@ trait WithDataTable
     }
 
     /**
-     * Get the width of every column that has one, in pixels: the table's widths with the user's on top.
+     * Get the width of every column that has one, in pixels: the table's widths with the user's on
+     * top. A table whose columns cannot be resized only uses its own.
      *
      * @return array<string, int>
      */
     #[Computed]
     public function currentWidths(): array
     {
-        return $this->normalizeWidths([...$this->dataTable->defaultWidths(), ...$this->widths]);
+        return $this->normalizeWidths([
+            ...$this->dataTable->defaultWidths(),
+            ...($this->dataTable->hasResizableColumns ? $this->widths : []),
+        ]);
     }
 
     /**
@@ -730,7 +734,7 @@ trait WithDataTable
      */
     public function setColumnWidth(string $column, ?int $width = null): void
     {
-        if (! isset($this->dataTable->columns[$column])) {
+        if (! $this->dataTable->hasResizableColumns || ! isset($this->dataTable->columns[$column])) {
             return;
         }
 
@@ -2081,7 +2085,9 @@ trait WithDataTable
                 ? $state['density']
                 : $table->defaultDensity,
             // Views saved before widths existed use the table's own widths.
-            'widths' => $this->normalizeWidths((array) ($state['widths'] ?? $table->defaultWidths())),
+            'widths' => $this->normalizeWidths($table->hasResizableColumns
+                ? (array) ($state['widths'] ?? $table->defaultWidths())
+                : $table->defaultWidths()),
             'columns' => $this->normalizeColumns((array) ($state['columns'] ?? $table->defaultColumns())),
             'toggles' => $toggles,
             // Views saved before the page size was part of them use the table's own.

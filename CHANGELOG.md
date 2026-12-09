@@ -4,6 +4,12 @@ All notable changes to this package are listed here, newest first. The format fo
 
 While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
 
+## 0.7.0 - 2026-12-09
+
+### Changed
+
+- Columns can only be dragged wider and narrower when a table asks for it with `Table::resizableColumns()`. Without it they keep the widths the table gives them, also in views saved with other widths.
+
 ## 0.6.0 - 2026-12-09
 
 ### Changed

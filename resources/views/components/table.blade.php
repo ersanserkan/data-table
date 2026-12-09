@@ -243,12 +243,14 @@
                             @if ($column->sortKey) aria-sort="{{ $ariaSort($column->sortKey) }}" @endif
                         >
                             {{-- Drag to resize the column, double click to let it fit its content again. --}}
-                            <span
-                                x-on:pointerdown="startResize($event, '{{ $columnKey }}')"
-                                x-on:dblclick="$wire.setColumnWidth('{{ $columnKey }}')"
-                                class="absolute inset-y-1 right-0 w-1.5 cursor-col-resize rounded-full opacity-0 group-hover/head:bg-zinc-300 group-hover/head:opacity-100 hover:!bg-sky-500 dark:group-hover/head:bg-zinc-600"
-                                aria-hidden="true"
-                            ></span>
+                            @if ($table->hasResizableColumns)
+                                <span
+                                    x-on:pointerdown="startResize($event, '{{ $columnKey }}')"
+                                    x-on:dblclick="$wire.setColumnWidth('{{ $columnKey }}')"
+                                    class="absolute inset-y-1 right-0 w-1.5 cursor-col-resize rounded-full opacity-0 group-hover/head:bg-zinc-300 group-hover/head:opacity-100 hover:!bg-sky-500 dark:group-hover/head:bg-zinc-600"
+                                    aria-hidden="true"
+                                ></span>
+                            @endif
 
                             <span class="inline-flex items-center gap-1 align-middle" x-bind:style="count > 0 && 'visibility: hidden'">
                                 @if ($column->sortKey)
