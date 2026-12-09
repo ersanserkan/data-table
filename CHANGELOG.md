@@ -2,7 +2,15 @@
 
 All notable changes to this package are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
+From 1.0 on the package follows [semantic versioning](https://semver.org): a patch release fixes, a minor release adds, and only a major release changes existing behaviour. The releases before 1.0 did not: there a minor release (0.2 to 0.3) could change existing behaviour.
+
+## 1.0.0 - 2026-12-09
+
+The first stable release. It behaves as 0.7.4 does: an app on 0.7 only has to raise its constraint to `^1.0`.
+
+### Added
+
+- A screenshot of the table in the README, in a light and a dark version. The images are left out of the package Composer installs.
 
 ## 0.7.4 - 2026-12-09
 

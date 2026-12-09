@@ -2,6 +2,11 @@
 
 A data table for Livewire and Flux. You describe a table in PHP — its query, columns, filters and actions — and `<x-data-table />` renders it with search, filters, sorting, grouping, column management, inline editing, row and bulk actions, CSV export and saved views.
 
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ersanserkan/data-table/main/art/screenshot-dark.png">
+    <img src="https://raw.githubusercontent.com/ersanserkan/data-table/main/art/screenshot-light.png" alt="A products table with view tabs, a search box, an applied status filter and rows with images, badges, prices and stock">
+</picture>
+
 ```php
 protected function table(): Table
 {
@@ -42,7 +47,7 @@ Then require the package:
 composer require ersanserkan/data-table
 ```
 
-While the version is below 1.0, a minor release can change existing behaviour. Composer keeps you on the minor version you installed, so read the [changelog](CHANGELOG.md) before you raise the constraint.
+The package follows semantic versioning: only a major release changes existing behaviour. The [changelog](CHANGELOG.md) lists what each release brings.
 
 Then set it up:
 
