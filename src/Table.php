@@ -39,6 +39,8 @@ final class Table
 
     public bool $hasResizableColumns = false;
 
+    public bool $isSelectable = true;
+
     /** @var array<string, Toggle> */
     public array $toggles = [];
 
@@ -256,6 +258,17 @@ final class Table
     public function resizableColumns(bool $enabled = true): self
     {
         $this->hasResizableColumns = $enabled;
+
+        return $this;
+    }
+
+    /**
+     * Let the user select rows. With `false` the table has no checkboxes, and so nothing that
+     * works on a selection: no bulk actions, no bulk editing and no "Export selected".
+     */
+    public function selectable(bool $enabled = true): self
+    {
+        $this->isSelectable = $enabled;
 
         return $this;
     }

@@ -184,7 +184,7 @@ trait WithDataTable
     {
         $query = $this->filteredQuery();
 
-        if ($this->showOnlySelected && ! $this->selectAllResults) {
+        if ($this->showsOnlySelected() && ! $this->selectsAllResults()) {
             $query->whereKey($this->selectedKeys());
         }
 
@@ -318,7 +318,7 @@ trait WithDataTable
 
         $query = $this->filteredQuery();
 
-        if ($this->showOnlySelected && ! $this->selectAllResults) {
+        if ($this->showsOnlySelected() && ! $this->selectsAllResults()) {
             $query->whereKey($this->selectedKeys());
         }
 
@@ -394,7 +394,7 @@ trait WithDataTable
             $this->toggles,
             $this->currentGroup,
             $this->summaryColumns(),
-            $this->showOnlySelected ? [$this->selectAllResults, $this->selectedKeys()] : null,
+            $this->showsOnlySelected() ? [$this->selectsAllResults(), $this->selectedKeys()] : null,
         ]));
     }
 
@@ -417,7 +417,7 @@ trait WithDataTable
 
         $query = $this->filteredQuery();
 
-        if ($this->showOnlySelected && ! $this->selectAllResults) {
+        if ($this->showsOnlySelected() && ! $this->selectsAllResults()) {
             $query->whereKey($this->selectedKeys());
         }
 
@@ -1615,6 +1615,10 @@ trait WithDataTable
      */
     public function exportSelected(): ?StreamedResponse
     {
+        if (! $this->dataTable->isSelectable) {
+            return null;
+        }
+
         return $this->streamCsv($this->selectedQuery());
     }
 
@@ -1873,7 +1877,7 @@ trait WithDataTable
     protected function selectedQuery(bool $trashed = false): Builder
     {
         $table = $this->dataTable;
-        $query = $this->selectAllResults
+        $query = $this->selectsAllResults()
             ? $this->filteredQuery()
             : $this->trashAwareQuery()->whereKey($this->selectedKeys());
 
@@ -1905,10 +1909,31 @@ trait WithDataTable
      */
     protected function selectedKeys(): array
     {
+        if (! $this->dataTable->isSelectable) {
+            return [];
+        }
+
         return array_values(array_unique(array_filter(
             array_map(fn (mixed $key): string => is_scalar($key) ? (string) $key : '', $this->selected),
             fn (string $key): bool => $key !== '',
         )));
+    }
+
+    /**
+     * Whether every result is selected. Never on a table whose rows cannot be selected,
+     * whatever the browser sends.
+     */
+    protected function selectsAllResults(): bool
+    {
+        return $this->dataTable->isSelectable && $this->selectAllResults;
+    }
+
+    /**
+     * Whether only the selected records are shown.
+     */
+    protected function showsOnlySelected(): bool
+    {
+        return $this->dataTable->isSelectable && $this->showOnlySelected;
     }
 
     /**

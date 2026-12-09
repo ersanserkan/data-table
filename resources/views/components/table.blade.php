@@ -21,6 +21,9 @@
     $hasCriteria = $livewire->search !== '' || $livewire->activeFilters !== [];
     $inlineActions = array_filter($table->bulkActions, fn ($action) => $action->isInline);
     $menuActions = array_filter($table->bulkActions, fn ($action) => ! $action->isInline);
+    // The cells every row has besides its visible columns: the primary one, the actions and the checkbox.
+    $fixedCells = $table->isSelectable ? 3 : 2;
+    $primaryOffset = $table->isSelectable ? 'sm:left-10' : 'sm:left-0';
     $exportsInMenu = $table->exportName !== null && ! $table->exportsSelectedInline;
     $showsTrash = $livewire->currentTrash !== 'hide';
     $ariaSort = fn (?string $sortKey) => $currentSort === $sortKey ? ($currentDirection === 'asc' ? 'ascending' : 'descending') : 'none';
@@ -94,6 +97,7 @@
         <table class="w-full min-w-max border-separate border-spacing-0 [&_tbody_tr:last-child_td]:border-b-0">
             <thead>
                 <tr>
+                    @if ($table->isSelectable)
                     <th class="{{ $headerCell }} sticky left-0 z-30 w-10 !pe-1 text-left">
                         <div class="flex items-center">
                             <flux:checkbox
@@ -220,8 +224,9 @@
                             @endif
                         </div>
                     </th>
+                    @endif
 
-                    <th class="{{ $headerCell }} sticky z-20 text-left sm:left-10" @if ($primary->sortKey) aria-sort="{{ $ariaSort($primary->sortKey) }}" @endif>
+                    <th class="{{ $headerCell }} sticky z-20 text-left {{ $primaryOffset }}" @if ($primary->sortKey) aria-sort="{{ $ariaSort($primary->sortKey) }}" @endif>
                         <span x-bind:style="count > 0 && 'visibility: hidden'">
                             @if ($primary->sortKey)
                                 <button type="button" wire:click="sort('{{ $primary->sortKey }}')" class="{{ $sortButton }}">
@@ -291,9 +296,11 @@
                     <th class="{{ $headerCell }} sticky right-0 z-30 w-10">
                         <span class="sr-only">{{ __('Actions') }}</span>
 
-                        <div x-show="count > 0" x-cloak class="absolute inset-y-0 right-3 flex w-max items-center bg-zinc-100 ps-3 dark:bg-zinc-900">
-                            <flux:switch wire:model.live="showOnlySelected" :label="__('Show all selected')" align="left" />
-                        </div>
+                        @if ($table->isSelectable)
+                            <div x-show="count > 0" x-cloak class="absolute inset-y-0 right-3 flex w-max items-center bg-zinc-100 ps-3 dark:bg-zinc-900">
+                                <flux:switch wire:model.live="showOnlySelected" :label="__('Show all selected')" align="left" />
+                            </div>
+                        @endif
                     </th>
                 </tr>
             </thead>
@@ -315,7 +322,7 @@
                         @php($previousGroupValue = $groupValue)
 
                         <tr wire:key="group-{{ $groupValue }}">
-                            <td colspan="{{ count($visibleColumns) + 3 }}" class="border-b border-zinc-100 bg-zinc-50 p-0 dark:border-zinc-700/60 dark:bg-zinc-900/60">
+                            <td colspan="{{ count($visibleColumns) + $fixedCells }}" class="border-b border-zinc-100 bg-zinc-50 p-0 dark:border-zinc-700/60 dark:bg-zinc-900/60">
                                 <button
                                     type="button"
                                     x-on:click="toggleGroup({{ Js::from($groupValue) }})"
@@ -349,23 +356,25 @@
                             x-on:auxclick="openRecord($event)"
                         @endif
                         @class([
-                            'group has-[td:first-child_[data-checked]]:bg-zinc-100 dark:has-[td:first-child_[data-checked]]:bg-zinc-700',
+                            'group has-[td[data-select]_[data-checked]]:bg-zinc-100 dark:has-[td[data-select]_[data-checked]]:bg-zinc-700',
                             $rowColors[$rowColor ?? ''] ?? $plainRow,
                             'cursor-pointer' => $recordUrl,
                             $mutedRow => $isTrashed || $rowColor === 'muted',
                         ])
                     >
-                        <td class="{{ $bodyCell }} sticky left-0 z-[5] w-10 bg-inherit !pe-1">
-                            <div class="flex items-center">
-                                <flux:checkbox
-                                    aria-label="{{ __('Select :title', ['title' => $recordTitle]) }}"
-                                    x-bind:checked="isSelected({{ Js::from($recordKey) }})"
-                                    x-on:click="toggleRow({{ Js::from($recordKey) }}, {{ $loop->index }}, $event)"
-                                />
-                            </div>
-                        </td>
+                        @if ($table->isSelectable)
+                            <td data-select class="{{ $bodyCell }} sticky left-0 z-[5] w-10 bg-inherit !pe-1">
+                                <div class="flex items-center">
+                                    <flux:checkbox
+                                        aria-label="{{ __('Select :title', ['title' => $recordTitle]) }}"
+                                        x-bind:checked="isSelected({{ Js::from($recordKey) }})"
+                                        x-on:click="toggleRow({{ Js::from($recordKey) }}, {{ $loop->index }}, $event)"
+                                    />
+                                </div>
+                            </td>
+                        @endif
 
-                        <td class="{{ $bodyCell }} z-[5] bg-inherit sm:sticky sm:left-10">
+                        <td class="{{ $bodyCell }} z-[5] bg-inherit sm:sticky {{ $primaryOffset }}">
                             <div class="flex {{ $rowHeight }} items-center gap-3">
                                 @if ($canExpand)
                                     <flux:button
@@ -636,7 +645,7 @@
                             wire:key="details-{{ $recordKey }}-{{ $group?->key }}"
                             @if ($group) x-show="! isCollapsed({{ Js::from($groupValue) }})" @endif
                         >
-                            <td colspan="{{ count($visibleColumns) + 3 }}" class="border-b border-zinc-100 bg-zinc-50 p-0 dark:border-zinc-700/60 dark:bg-zinc-900/60">
+                            <td colspan="{{ count($visibleColumns) + $fixedCells }}" class="border-b border-zinc-100 bg-zinc-50 p-0 dark:border-zinc-700/60 dark:bg-zinc-900/60">
                                 {{-- As wide as the table's visible area and held to its start, so it stays in view while the table scrolls sideways. --}}
                                 <div class="sticky left-0 box-border w-[var(--data-table-width,100%)] px-4 py-3 whitespace-normal">
                                     @include($table->expandView, ['record' => $record])
@@ -648,7 +657,7 @@
                     {{-- Scrolling this row into view loads the next batch. Its key changes with every batch so it fires again. --}}
                     @if ($table->isInfinite && $loop->last && $records->hasMorePages())
                         <tr wire:key="load-more-{{ $records->count() }}">
-                            <td colspan="{{ count($visibleColumns) + 3 }}" class="px-3 py-3 text-center text-zinc-500 dark:text-zinc-400">
+                            <td colspan="{{ count($visibleColumns) + $fixedCells }}" class="px-3 py-3 text-center text-zinc-500 dark:text-zinc-400">
                                 <span wire:intersect="loadMore">{{ __('Loading more...') }}</span>
                             </td>
                         </tr>
@@ -661,7 +670,7 @@
                     @php($emptyState = $isNarrowed ? null : $table->emptyState)
 
                     <tr>
-                        <td colspan="{{ count($visibleColumns) + 3 }}" class="px-4 py-16 text-center">
+                        <td colspan="{{ count($visibleColumns) + $fixedCells }}" class="px-4 py-16 text-center">
                             <div class="sticky left-0 mx-auto flex max-w-sm flex-col items-center gap-2">
                                 @if ($emptyState)
                                     <flux:icon :name="$emptyState['icon']" class="size-8 text-zinc-400" />
@@ -702,7 +711,10 @@
 
                 <tfoot>
                     <tr>
-                        <td class="{{ $summaryCell }}"></td>
+                        @if ($table->isSelectable)
+                            <td class="{{ $summaryCell }}"></td>
+                        @endif
+
                         <td class="{{ $summaryCell }} text-zinc-600 dark:text-zinc-400">{{ $table->recordCount($records->total()) }}</td>
 
                         @foreach ($visibleColumns as $columnKey)

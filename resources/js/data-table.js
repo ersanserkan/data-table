@@ -456,7 +456,7 @@ const registerDataTable = () => {
             const row = event.currentTarget;
             const url = row.dataset.url;
             const control = event.target.closest(
-                'a, button, input, select, textarea, label, [role="menu"], [x-data], td:first-child, td:last-child',
+                'a, button, input, select, textarea, label, [role="menu"], [x-data], td[data-select], td:last-child',
             );
 
             // The row itself sits inside elements that match, so only one found within the row counts.

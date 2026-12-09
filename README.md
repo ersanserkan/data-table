@@ -392,6 +392,8 @@ Actions for the selected records:
 
 The closure receives a query for the selected records, which is every result when the user chose "Select all results". `inline()` shows the action as a button instead of in the overflow menu, `separator()` starts a new group in that menu, and `modal('name')` opens a Flux modal of your page instead of running an action.
 
+Every row has a checkbox, also on a table without bulk actions. `->selectable(false)` takes the checkboxes away, and with them everything that works on a selection: bulk actions, bulk editing, "Export selected" and restoring several deleted records at once.
+
 ## Views
 
 A view is a named combination of search, filters, sort, grouping, density, page size, columns and their widths. "All" is always there. Add built-in ones with `presetView()`:
