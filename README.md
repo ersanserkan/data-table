@@ -419,7 +419,7 @@ Views can be dragged into a new order, in the tabs and in the menu. Both the def
 ->exportable('catalogue')   // catalogue-2026-11-27.csv
 ```
 
-The user downloads what the table shows as a CSV file: the current search, filters and sort, with the visible columns in their order. Pagination is ignored. With records selected, "Export selected" downloads only those.
+The user downloads what the table shows as a CSV file: the current search, filters and sort, with the visible columns in their order. Pagination is ignored. With records selected, "Export selected" downloads only those. It sits in the "More actions" menu of the bulk actions bar; `inlineExportSelected()` shows it as a button on the bar instead.
 
 Cells hold the shown text, except that `number()` and `money()` columns are written as plain numbers so a spreadsheet can calculate with them. Text that starts like a formula is quoted.
 

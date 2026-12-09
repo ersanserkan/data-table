@@ -21,6 +21,7 @@
     $hasCriteria = $livewire->search !== '' || $livewire->activeFilters !== [];
     $inlineActions = array_filter($table->bulkActions, fn ($action) => $action->isInline);
     $menuActions = array_filter($table->bulkActions, fn ($action) => ! $action->isInline);
+    $exportsInMenu = $table->exportName !== null && ! $table->exportsSelectedInline;
     $showsTrash = $livewire->currentTrash !== 'hide';
     $ariaSort = fn (?string $sortKey) => $currentSort === $sortKey ? ($currentDirection === 'asc' ? 'ascending' : 'descending') : 'none';
     // Written out in full so Tailwind can see every class.
@@ -151,7 +152,13 @@
                                 </flux:button>
                             @endif
 
-                            @if ($menuActions !== [] || $table->exportName !== null || $showsTrash)
+                            @if ($table->exportName !== null && $table->exportsSelectedInline)
+                                <flux:button variant="filled" size="xs" icon="arrow-down-tray" icon:variant="micro" wire:click="exportSelected">
+                                    {{ __('Export selected') }}
+                                </flux:button>
+                            @endif
+
+                            @if ($menuActions !== [] || $exportsInMenu || $showsTrash)
                                 <flux:dropdown>
                                     <flux:button icon:variant="outline" variant="filled" size="xs" icon="ellipsis-horizontal" aria-label="{{ __('More actions') }}" />
 
@@ -175,7 +182,7 @@
                                             >{{ $action->label }}</flux:menu.item>
                                         @endforeach
 
-                                        @if ($table->exportName !== null)
+                                        @if ($exportsInMenu)
                                             @if ($menuActions !== [])
                                                 <flux:menu.separator />
                                             @endif
@@ -187,7 +194,7 @@
 
                                         {{-- While deleted records are shown, the selected ones among them can be restored or deleted for good. --}}
                                         @if ($showsTrash)
-                                            @if ($menuActions !== [] || $table->exportName !== null)
+                                            @if ($menuActions !== [] || $exportsInMenu)
                                                 <flux:menu.separator />
                                             @endif
 

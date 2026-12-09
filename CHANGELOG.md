@@ -4,6 +4,12 @@ All notable changes to this package are listed here, newest first. The format fo
 
 From 1.0 on the package follows [semantic versioning](https://semver.org): a patch release fixes, a minor release adds, and only a major release changes existing behaviour. The releases before 1.0 did not: there a minor release (0.2 to 0.3) could change existing behaviour.
 
+## 1.1.0 - 2026-12-09
+
+### Added
+
+- `inlineExportSelected()` shows "Export selected" as a button on the bulk actions bar instead of in its "More actions" menu.
+
 ## 1.0.0 - 2026-12-09
 
 The first stable release. It behaves as 0.7.4 does: an app on 0.7 only has to raise its constraint to `^1.0`.

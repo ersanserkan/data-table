@@ -77,6 +77,8 @@ final class Table
 
     public ?string $exportName = null;
 
+    public bool $exportsSelectedInline = false;
+
     public bool $hasViewCounts = false;
 
     public bool $defersSummaries = false;
@@ -522,6 +524,17 @@ final class Table
     public function exportable(?string $name = null, ?Closure $visible = null): self
     {
         $this->exportName = $visible === null || $visible() ? $name ?? $this->key : null;
+
+        return $this;
+    }
+
+    /**
+     * Show "Export selected" as a button on the bulk actions bar. Without it the action sits in the
+     * bar's "More actions" menu.
+     */
+    public function inlineExportSelected(bool $enabled = true): self
+    {
+        $this->exportsSelectedInline = $enabled;
 
         return $this;
     }
