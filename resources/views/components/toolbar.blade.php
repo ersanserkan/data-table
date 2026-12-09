@@ -314,12 +314,12 @@
         <flux:dropdown align="end">
                 {{-- On a narrow screen the button takes no room and the menu presses it, so the panel still has something to hang on. --}}
                 <flux:button icon:variant="outline" size="sm" variant="ghost" class="!rounded-[10px] max-sm:invisible max-sm:!w-0 max-sm:!p-0" icon="view-columns" x-ref="columnsButton" aria-label="{{ __('Sort and edit columns') }}" title="{{ __('Sort and edit columns') }}" />
-            <flux:popover class="w-64 p-1.5 text-[13px]">
+            <flux:popover class="w-64 px-1.5 pt-3 pb-2 text-[13px]">
 
             @if ($table->sorts !== [])
                 @php($activeSort = $table->sorts[$currentSort] ?? null)
 
-                <div class="flex items-center gap-1.5 px-2 py-1">
+                <div class="flex h-8 items-center gap-1.5 px-2">
                     <span class="flex-1">{{ __('Sort by') }}</span>
 
                     {{-- The direction has its own button; the menu only picks what to sort by. --}}
@@ -370,7 +370,7 @@
             @if ($table->groups !== [])
                 @php($currentGroup = $livewire->currentGroup)
 
-                <div class="flex items-center gap-1.5 px-2 py-1">
+                <div class="flex h-8 items-center gap-1.5 px-2">
                     <span class="flex-1">{{ __('Group by') }}</span>
 
                     <flux:dropdown align="end">
@@ -409,7 +409,7 @@
                 @php($currentTrash = $livewire->currentTrash)
                 @php($trashLabels = ['hide' => __('Hide'), 'with' => __('Show'), 'only' => __('Only deleted')])
 
-                <div class="flex items-center gap-1.5 px-2 py-1">
+                <div class="flex h-8 items-center gap-1.5 px-2">
                     <span class="flex-1">{{ __('Deleted') }}</span>
 
                     <flux:dropdown align="end">
@@ -447,7 +447,7 @@
             @if ($table->hasDensity)
                 @php($currentDensity = $livewire->currentDensity)
 
-                <div class="flex items-center gap-1.5 px-2 py-1">
+                <div class="flex h-8 items-center gap-1.5 px-2">
                     <span class="flex-1">{{ __('Density') }}</span>
 
                     <div class="flex items-center gap-0.5" role="radiogroup" aria-label="{{ __('Density') }}">
@@ -470,7 +470,7 @@
             @endif
 
             @foreach ($table->toggles as $toggle)
-                <div wire:key="toggle-{{ $toggle->key }}" class="flex items-center gap-2 px-2 py-1.5">
+                <div wire:key="toggle-{{ $toggle->key }}" class="flex h-8 items-center gap-2 px-2">
                     <span class="flex-1">{{ $toggle->label }}</span>
                     <flux:switch
                         wire:click="toggleSwitch('{{ $toggle->key }}')"
@@ -482,7 +482,7 @@
 
             {{-- The line sets the columns apart from the settings above them, when there are any. --}}
             @if ($table->sorts !== [] || $table->groups !== [] || $table->hasTrash || $table->hasDensity || $table->toggles !== [])
-                <div class="my-1.5 border-t border-zinc-200 dark:border-zinc-700"></div>
+                <div class="-mx-1.5 my-2 border-t border-zinc-200 dark:border-zinc-700"></div>
             @endif
 
             <div class="px-2 py-1 text-xs text-zinc-500 dark:text-zinc-400">{{ __('Columns') }}</div>
@@ -509,7 +509,7 @@
                             type="button"
                             wire:sort:ignore
                             wire:click="toggleColumn('{{ $column }}')"
-                            class="cursor-pointer rounded p-0.5 outline-sky-600 hover:bg-zinc-200 focus-visible:outline-2 dark:hover:bg-zinc-600"
+                            class="-me-0.5 cursor-pointer rounded p-0.5 outline-sky-600 hover:bg-zinc-200 focus-visible:outline-2 dark:hover:bg-zinc-600"
                             aria-label="{{ $isVisible ? __('Hide :column', ['column' => $table->columns[$column]->label]) : __('Show :column', ['column' => $table->columns[$column]->label]) }}"
                         >
                             <flux:icon :name="$isVisible ? 'eye' : 'eye-slash'" class="size-4" />

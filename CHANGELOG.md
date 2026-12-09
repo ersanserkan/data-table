@@ -4,6 +4,12 @@ All notable changes to this package are listed here, newest first. The format fo
 
 While the version is below 1.0, a minor release (0.2 to 0.3) can change existing behaviour, and a `^0.2` constraint does not pick it up. Patch releases only add to or fix what is there.
 
+## 0.7.2 - 2026-12-09
+
+### Fixed
+
+- The display menu has the same room above and below its contents as beside them, its setting rows are all as tall as each other and the eye icons line up with the controls over them.
+
 ## 0.7.1 - 2026-12-09
 
 ### Changed
