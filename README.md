@@ -128,6 +128,30 @@ new class extends Component
 
 `searchable()` takes the columns the search box matches. A dotted name such as `category.name` searches an attribute of a related record.
 
+`searchUsing()` searches with a callback of your own instead. It receives the query and the trimmed term, and is not called while the search box is empty:
+
+```php
+// Related records through a subquery
+->searchUsing(
+    fn (Builder $query, string $term) => $query
+        ->whereLike('company_name', "%{$term}%")
+        ->orWhereIn('id', ResellerPrice::query()
+            ->select('reseller_id')
+            ->whereIn('product_id', Product::query()->select('id')->whereLike('name', "%{$term}%"))),
+    'Search resellers or products',
+)
+
+// A search engine through Laravel Scout
+->searchUsing(fn (Builder $query, string $term) => $query->whereIntegerInRaw(
+    'id',
+    Product::search($term)->options(['attributesToRetrieve' => ['id']])->take(1000)->keys(),
+))
+```
+
+The callback's conditions are kept in brackets of their own, so an `orWhere` in it never loosens the table's query or the filters. The search is used wherever the table searches: the rows and their count, view counts, summaries, group counts, the export and bulk actions on "Select all results". The second argument is the placeholder of the search box, as with `searchable()`. A table with both uses `searchUsing()` and ignores the `searchable()` columns.
+
+With Scout, `take()` is needed because Scout otherwise fetches only its default page of results, and `attributesToRetrieve` keeps the engine from sending every record's whole document when only the keys are used. For many keys `whereIntegerInRaw()` is faster than `whereIn()`, as it binds no parameters.
+
 The first argument of `Table::make()` is the table's key. Saved views are stored under it, so keep it unique and stable. You can also extend `ErsanSerkan\DataTable\DataTableComponent` instead of using the trait.
 
 ## Columns
@@ -523,7 +547,7 @@ These only run when asked for:
 | Export | Reads every result once. |
 | `infiniteScroll()` | Keeps every loaded row on the page. |
 
-Text filters with "contains" or "ends with", and the search box, cannot use an index. Searching a related record's attribute adds a subquery for each such column.
+Text filters with "contains" or "ends with", and the search box, cannot use an index. Searching a related record's attribute adds a subquery for each such column. When such a search is slow — a nested relationship on a large table — `searchUsing()` lets you write it as one subquery of your own, or take the matching keys from a search engine.
 
 ## Changelog
 

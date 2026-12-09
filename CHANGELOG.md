@@ -4,6 +4,12 @@ All notable changes to this package are listed here, newest first. The format fo
 
 From 1.0 on the package follows [semantic versioning](https://semver.org): a patch release fixes, a minor release adds, and only a major release changes existing behaviour. The releases before 1.0 did not: there a minor release (0.2 to 0.3) could change existing behaviour.
 
+## 1.4.0 - 2026-12-10
+
+### Added
+
+- `searchUsing()` searches with a callback of your own instead of the `searchable()` columns, e.g. with a subquery or with the keys a search engine returns. It is used wherever the table searches, view counts included.
+
 ## 1.3.0 - 2026-12-10
 
 ### Added

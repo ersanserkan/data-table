@@ -59,6 +59,9 @@ final class Table
     /** @var list<string> */
     public array $searchColumns = [];
 
+    /** @var (Closure(Builder<covariant Model>, string): mixed)|null */
+    private ?Closure $searchUsing = null;
+
     /** @var list<int> */
     public array $perPageOptions = [50, 100, 250];
 
@@ -703,13 +706,31 @@ final class Table
         return array_filter(array_map(fn (Column $column): ?int => $column->width, $this->columns));
     }
 
+    /**
+     * Search with a callback of your own instead of the `searchable()` columns, e.g. to look the term
+     * up in a search engine or to search related records with a subquery. The callback receives the
+     * query and the trimmed term and narrows the query; what it returns is not used. It is not called
+     * for an empty term. Its conditions are kept in brackets of their own, so an `orWhere` in it never
+     * loosens the table's query or the filters. With both given, this wins over `searchable()`.
+     *
+     * @param  Closure(Builder<covariant Model>, string): mixed  $search
+     */
+    public function searchUsing(Closure $search, ?string $placeholder = null): self
+    {
+        $this->searchUsing = $search;
+        $this->searchPlaceholder = $placeholder ?? $this->searchPlaceholder;
+
+        return $this;
+    }
+
     public function defaultPerPage(): int
     {
         return $this->perPageOptions[0];
     }
 
     /**
-     * Narrow the query to records matching the search term.
+     * Narrow the query to records matching the search term: with the `searchUsing()` callback
+     * when the table has one, or else in the `searchable()` columns.
      *
      * @param  Builder<covariant Model>  $query
      */
@@ -717,7 +738,17 @@ final class Table
     {
         $term = trim($term);
 
-        if ($term === '' || $this->searchColumns === []) {
+        if ($term === '') {
+            return;
+        }
+
+        if ($this->searchUsing !== null) {
+            $query->where(fn (Builder $query) => ($this->searchUsing)($query, $term));
+
+            return;
+        }
+
+        if ($this->searchColumns === []) {
             return;
         }
 
