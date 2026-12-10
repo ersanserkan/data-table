@@ -4,6 +4,12 @@ All notable changes to this package are listed here, newest first. The format fo
 
 From 1.0 on the package follows [semantic versioning](https://semver.org): a patch release fixes, a minor release adds, and only a major release changes existing behaviour. The releases before 1.0 did not: there a minor release (0.2 to 0.3) could change existing behaviour.
 
+## 1.7.0 - 2026-12-10
+
+### Added
+
+- `--data-table-sticky-top` holds the column headings that far below the top of the window, for a page with a bar of its own there. Any CSS length; read when the table is set up and when the window is resized.
+
 ## 1.6.1 - 2026-12-10
 
 ### Fixed

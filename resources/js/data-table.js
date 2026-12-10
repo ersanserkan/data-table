@@ -10,6 +10,31 @@ const registerDataTable = () => {
     window.dataTableIsRegistered = true;
 
     /**
+     * How far down the column headers are moved so that they stay in view: by what the table has
+     * scrolled above the line they are held at, `offset` pixels below the top of the window, and
+     * never past the end of the table.
+     */
+    const headerShift = (top, height, headerHeight, offset = 0) =>
+        Math.min(Math.max(0, offset - top), Math.max(0, height - headerHeight));
+
+    /**
+     * Read `--data-table-sticky-top` from an element as pixels, whatever unit it is given in.
+     * A hidden element takes the value as its height, which the browser works out in pixels.
+     */
+    const stickyTopOf = (element) => {
+        const probe = document.createElement('div');
+
+        probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:0;height:var(--data-table-sticky-top,0px)';
+        element.appendChild(probe);
+
+        const pixels = probe.getBoundingClientRect().height;
+
+        probe.remove();
+
+        return Number.isFinite(pixels) ? pixels : 0;
+    };
+
+    /**
      * Position a floating panel next to its trigger using fixed coordinates,
      * so it is never clipped by a scrollable ancestor such as the table body.
      */
@@ -320,6 +345,7 @@ const registerDataTable = () => {
         pending: { key: '', scope: 'bulk', record: null, recordTitle: '', title: '', message: '' },
 
         stopPinningHeader: null,
+        stickyTop: 0,
 
         init() {
             this.table = this.$el;
@@ -327,6 +353,12 @@ const registerDataTable = () => {
             // The table scrolls sideways inside a wrapper, which keeps `position: sticky` from holding
             // the column headers at the top of the window. They are shifted down by hand instead.
             const pin = () => this.pinHeader();
+            // A bar the page keeps at the top of the window can be taller or lower on another width,
+            // so the room left for it is read again when the window is resized, not on every scroll.
+            const measure = () => {
+                this.stickyTop = stickyTopOf(this.table);
+                pin();
+            };
             const stopFollowingUpdates = Livewire.hook('morphed', ({ component }) => {
                 if (component.el === this.$wire.$el) {
                     pin();
@@ -353,25 +385,26 @@ const registerDataTable = () => {
             scrollbar?.addEventListener('scroll', follow(scrollbar, wrapper), { passive: true });
 
             window.addEventListener('scroll', pin, { passive: true });
-            window.addEventListener('resize', pin);
+            window.addEventListener('resize', measure);
             window.addEventListener('data-table-undo', undo);
 
             this.stopPinningHeader = () => {
                 window.removeEventListener('scroll', pin);
-                window.removeEventListener('resize', pin);
+                window.removeEventListener('resize', measure);
                 window.removeEventListener('data-table-undo', undo);
                 stopFollowingUpdates();
             };
 
-            pin();
+            measure();
         },
 
         destroy() {
             this.stopPinningHeader?.();
         },
 
-        // Shifts the column headers by how far the table has scrolled above the window, and never
-        // past the end of the table. Also records how wide the visible part of the table is.
+        // Shifts the column headers by how far the table has scrolled above the line they are held at:
+        // the top of the window, or `--data-table-sticky-top` below it. Never past the end of the
+        // table. Also records how wide the visible part of the table is.
         pinHeader() {
             const wrapper = this.table.querySelector(':scope > [data-table-scroll]');
             const header = wrapper?.querySelector('thead');
@@ -381,7 +414,7 @@ const registerDataTable = () => {
             }
 
             const { top, height } = wrapper.getBoundingClientRect();
-            const shift = Math.min(Math.max(0, -top), Math.max(0, height - header.offsetHeight));
+            const shift = headerShift(top, height, header.offsetHeight, this.stickyTop);
 
             wrapper.style.setProperty('--data-table-head', `${Math.round(shift)}px`);
             // The details of an open row are as wide as what is visible of the table.

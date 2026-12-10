@@ -205,6 +205,18 @@ With `resizableColumns()` on the table, users resize a column by dragging the ri
 
 A table too wide for its space scrolls sideways on its own, with its headings held at the top of the window. While the end of the table is below the window, a second scrollbar sits at the bottom of the window, so a long list can be scrolled sideways without going to its end first.
 
+If your page keeps a bar at the top of the window, give `--data-table-sticky-top` its height and the headings are held below it:
+
+```css
+:root {
+    --data-table-sticky-top: 3.5rem;
+}
+```
+
+Any length works, `calc()` included, and it can change in a media query: it is read when the table is set up and when the window is resized. Set it on an element around one table to move only that table's headings. Without it the headings are held at the very top, as before.
+
+The table is a layer of its own (`isolation: isolate`), so the `z-index` of its heading cells (10 to 30) only orders them among the table's own cells and never puts them above your page. A bar with any `z-index` above zero therefore covers the rows that scroll under it; no second variable is needed.
+
 ### Marking rows
 
 ```php
