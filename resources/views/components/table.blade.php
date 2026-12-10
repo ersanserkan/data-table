@@ -108,8 +108,8 @@
                             />
                         </div>
 
-                        {{-- Bulk actions bar, overlays the column headers while rows are selected --}}
-                        <div x-show="count > 0" x-cloak class="absolute inset-y-0 left-10 flex w-max items-center gap-1.5 bg-zinc-100 pe-4 dark:bg-zinc-900">
+                        {{-- Bulk actions bar, overlays the column headers while rows are selected. A narrow screen has its own at the bottom of the window. --}}
+                        <div x-show="count > 0" x-cloak class="absolute inset-y-0 left-10 flex w-max items-center gap-1.5 bg-zinc-100 pe-4 max-sm:hidden dark:bg-zinc-900">
                             <flux:dropdown>
                                 <flux:button icon:variant="outline" variant="ghost" size="xs" icon:trailing="chevron-down">
                                     <span
@@ -227,7 +227,7 @@
                     @endif
 
                     <th class="{{ $headerCell }} sticky z-20 text-left {{ $primaryOffset }}" @if ($primary->sortKey) aria-sort="{{ $ariaSort($primary->sortKey) }}" @endif>
-                        <span x-bind:style="count > 0 && 'visibility: hidden'">
+                        <span x-bind:class="count > 0 && 'sm:invisible'">
                             @if ($primary->sortKey)
                                 <button type="button" wire:click="sort('{{ $primary->sortKey }}')" class="{{ $sortButton }}">
                                     {{ $primary->label }}
@@ -264,7 +264,7 @@
                                 ></span>
                             @endif
 
-                            <span class="inline-flex items-center gap-1 align-middle" x-bind:style="count > 0 && 'visibility: hidden'">
+                            <span class="inline-flex items-center gap-1 align-middle" x-bind:class="count > 0 && 'sm:invisible'">
                                 @if ($column->sortKey)
                                     <button type="button" wire:click="sort('{{ $column->sortKey }}')" class="{{ $sortButton }}">
                                         {{ $column->label }}
@@ -297,7 +297,7 @@
                         <span class="sr-only">{{ __('Actions') }}</span>
 
                         @if ($table->isSelectable)
-                            <div x-show="count > 0" x-cloak class="absolute inset-y-0 right-3 flex w-max items-center bg-zinc-100 ps-3 dark:bg-zinc-900">
+                            <div x-show="count > 0" x-cloak class="absolute inset-y-0 right-3 flex w-max items-center bg-zinc-100 ps-3 max-sm:hidden dark:bg-zinc-900">
                                 <flux:switch wire:model.live="showOnlySelected" :label="__('Show all selected')" align="left" />
                             </div>
                         @endif
@@ -749,11 +749,15 @@
         <div class="h-px"></div>
     </div>
 
-    {{-- Page navigation floats at the bottom left of the window, and only when there is more than one page to move between. --}}
+    {{--
+        What floats at the bottom of the window: the page navigation, only when there is more than one page
+        to move between, and on a narrow screen the selection. The row itself lets clicks through to the table.
+    --}}
+    <div class="pointer-events-none sticky bottom-4 z-30 flex flex-wrap items-center gap-x-2">
     @if ($table->isInfinite)
         @if ($records->hasMorePages())
             <div
-                class="sticky bottom-4 z-30 mt-3 w-fit rounded-full border border-zinc-200 bg-white px-3 py-1.5 font-medium tabular-nums shadow-lg dark:border-zinc-600 dark:bg-zinc-800"
+                class="pointer-events-auto mt-3 w-fit rounded-full border border-zinc-200 bg-white px-3 py-1.5 font-medium tabular-nums shadow-lg dark:border-zinc-600 dark:bg-zinc-800"
                 aria-live="polite"
             >
                 {{ $records->count() }}
@@ -762,7 +766,7 @@
         @endif
     @elseif ($records->hasPages() || $records->total() > min($table->perPageOptions))
         <nav
-            class="sticky bottom-4 z-30 mt-3 flex w-fit items-center gap-0.5 rounded-full border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-600 dark:bg-zinc-800"
+            class="pointer-events-auto mt-3 flex w-fit items-center gap-0.5 rounded-full border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-600 dark:bg-zinc-800"
             aria-label="{{ __('Pagination navigation') }}"
         >
             <flux:button icon:variant="outline" variant="ghost" size="sm" icon="chevron-left" class="!rounded-full" wire:click="previousPage" :disabled="$records->onFirstPage()" aria-label="{{ __('Previous') }}" />
@@ -788,6 +792,116 @@
             <flux:button icon:variant="outline" variant="ghost" size="sm" icon="chevron-right" class="!rounded-full" wire:click="nextPage" :disabled="! $records->hasMorePages()" aria-label="{{ __('Next') }}" />
         </nav>
     @endif
+
+    {{-- On a narrow screen the selection and what can be done with it sit beside the page navigation, or in the middle without one. Every action is in the one menu there. --}}
+    @if ($table->isSelectable)
+        @php($hasBulkEdit = $table->bulkEditColumns() !== [])
+
+        <div
+            x-show="count > 0"
+            x-cloak
+            class="pointer-events-auto ms-auto mt-3 flex w-fit items-center gap-0.5 rounded-full border border-zinc-200 bg-white p-1 shadow-lg only:mx-auto sm:hidden dark:border-zinc-600 dark:bg-zinc-800"
+        >
+            <flux:dropdown position="top" align="start">
+                <flux:button icon:variant="outline" variant="ghost" size="sm" icon:trailing="chevron-down" class="!rounded-full tabular-nums">
+                    <span
+                        data-all="{{ __('All :count selected', ['count' => $records->total()]) }}"
+                        data-selected="{{ __('selected') }}"
+                        x-text="$wire.selectAllResults ? $el.dataset.all : count + ' ' + $el.dataset.selected"
+                    ></span>
+                </flux:button>
+
+                <flux:menu class="min-w-[13rem]">
+                    <div x-show="! allOnPage">
+                        <flux:menu.item x-on:click="selectPage()">
+                            {{ __('Select all :count on page', ['count' => count($pageKeys)]) }}
+                        </flux:menu.item>
+                    </div>
+
+                    @if ($records->total() > count($pageKeys))
+                        <div x-show="! $wire.selectAllResults">
+                            <flux:menu.item x-on:click="selectAllResults()">{{ __('Select all results') }}</flux:menu.item>
+                        </div>
+                    @endif
+
+                    <flux:menu.item
+                        :icon="$livewire->showOnlySelected ? 'check' : null"
+                        icon:variant="outline"
+                        x-on:click="$wire.set('showOnlySelected', ! $wire.showOnlySelected)"
+                    >{{ __('Show all selected') }}</flux:menu.item>
+
+                    <flux:menu.item x-on:click="clearSelection()">{{ __('Unselect all') }}</flux:menu.item>
+                </flux:menu>
+            </flux:dropdown>
+
+            @if ($table->bulkActions !== [] || $hasBulkEdit || $table->exportName !== null || $showsTrash)
+                <flux:dropdown position="top" align="end">
+                    <flux:button variant="filled" size="sm" class="!rounded-full">{{ __('Actions') }}</flux:button>
+
+                    <flux:menu class="min-w-[15rem]">
+                        @if ($hasBulkEdit)
+                            <flux:menu.item icon:variant="outline" icon="pencil-square" x-on:click="$flux.modal('data-table-bulk-edit').show()">
+                                {{ __('Edit') }}
+                            </flux:menu.item>
+                        @endif
+
+                        @foreach ($table->bulkActions as $action)
+                            @if (($action->hasSeparatorBefore && ! $loop->first) || ($loop->first && $hasBulkEdit))
+                                <flux:menu.separator />
+                            @endif
+
+                            <flux:menu.item
+                                wire:key="bulk-narrow-{{ $action->key }}"
+                                icon:variant="outline"
+                                :icon="$action->icon"
+                                :variant="$action->isDanger ? 'danger' : 'default'"
+                                data-key="{{ $action->key }}"
+                                data-modal="{{ $action->modal }}"
+                                data-confirm-title="{{ $action->confirmTitle }}"
+                                data-confirm-message="{{ $action->confirmMessage }}"
+                                data-form="{{ $action->hasForm() ? '1' : '' }}"
+                                x-on:click="runAction($el)"
+                            >{{ $action->label }}</flux:menu.item>
+                        @endforeach
+
+                        @if ($table->exportName !== null)
+                            @if ($table->bulkActions !== [] || $hasBulkEdit)
+                                <flux:menu.separator />
+                            @endif
+
+                            <flux:menu.item icon:variant="outline" icon="arrow-down-tray" wire:click="exportSelected">
+                                {{ __('Export selected') }}
+                            </flux:menu.item>
+                        @endif
+
+                        @if ($showsTrash)
+                            @if ($table->bulkActions !== [] || $hasBulkEdit || $table->exportName !== null)
+                                <flux:menu.separator />
+                            @endif
+
+                            <flux:menu.item icon:variant="outline" icon="arrow-uturn-left" wire:click="runTrashAction('restore')">
+                                {{ __('Restore') }}
+                            </flux:menu.item>
+
+                            @if ($table->canForceDelete())
+                                <flux:menu.item
+                                    icon:variant="outline"
+                                    icon="trash"
+                                    variant="danger"
+                                    data-scope="trash"
+                                    data-key="forceDelete"
+                                    data-confirm-title="{{ __('Delete forever?') }}"
+                                    data-confirm-message="{{ __('This can\'t be undone.') }}"
+                                    x-on:click="runAction($el)"
+                                >{{ __('Delete forever') }}</flux:menu.item>
+                            @endif
+                        @endif
+                    </flux:menu>
+                </flux:dropdown>
+            @endif
+        </div>
+    @endif
+    </div>
 
     <x-data-table.dialogs :$livewire />
 </div>
