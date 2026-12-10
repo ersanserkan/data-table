@@ -4,6 +4,12 @@ All notable changes to this package are listed here, newest first. The format fo
 
 From 1.0 on the package follows [semantic versioning](https://semver.org): a patch release fixes, a minor release adds, and only a major release changes existing behaviour. The releases before 1.0 did not: there a minor release (0.2 to 0.3) could change existing behaviour.
 
+## 1.6.0 - 2026-12-10
+
+### Added
+
+- `Column::copyable()` puts a button beside a cell's value that copies it to the clipboard.
+
 ## 1.5.0 - 2026-12-10
 
 ### Changed

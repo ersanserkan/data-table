@@ -27,6 +27,8 @@
     "Comparison": "Karşılaştırma",
     "Confirm": "Onayla",
     "contains": "içerir",
+    "Copy": "Kopyala",
+    "Copy :column": ":column değerini kopyala",
     "Copy of :name": ":name kopyası",
     "Count": "Adet",
     "Custom date": "Özel tarih",

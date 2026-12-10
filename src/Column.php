@@ -60,6 +60,11 @@ final class Column
 
     public ?string $view = null;
 
+    public bool $isCopyable = false;
+
+    /** @var (Closure(Model): mixed)|null */
+    private ?Closure $copyUsing = null;
+
     private ?Closure $formatUsing = null;
 
     private ?Closure $badgeColorUsing = null;
@@ -409,6 +414,39 @@ final class Column
         $this->view = $view;
 
         return $this;
+    }
+
+    /**
+     * Put a button beside the value that copies it to the clipboard: the shown text, or what the
+     * callback returns for the record, e.g. the full value of a shortened one. A cell without a
+     * value has no button, and neither has one with a view of its own or one that can be edited.
+     *
+     * @param  (Closure(Model): mixed)|null  $value
+     */
+    public function copyable(?Closure $value = null): self
+    {
+        $this->isCopyable = true;
+        $this->copyUsing = $value;
+
+        return $this;
+    }
+
+    /**
+     * Get the text the copy button of a record's cell writes to the clipboard.
+     */
+    public function copyValue(Model $record): string
+    {
+        if ($this->copyUsing === null) {
+            return $this->value($record);
+        }
+
+        $value = ($this->copyUsing)($record);
+
+        return match (true) {
+            $value instanceof BackedEnum => (string) $value->value,
+            is_scalar($value) => (string) $value,
+            default => '',
+        };
     }
 
     /**

@@ -185,6 +185,7 @@ The primary column is always visible and comes first. The others can be hidden a
 | `badge(Closure)` | Shows the value as a badge. The closure returns `zinc`, `lime`, `green`, `sky`, `amber`, `red` or `violet`. |
 | `image(Closure)` | Shows a thumbnail before the value. Primary column only. |
 | `url(Closure)` | Links the value. Add `openInNewTab()` to open it in a new tab. |
+| `copyable()` | Puts a button beside the value that copies it to the clipboard. `copyable(fn ($record) => ...)` copies something other than the shown text. Not on a cell that can be edited or has a view of its own. |
 | `color(Closure)` | Colours the value by the record. The closure returns `zinc`, `lime`, `green`, `sky`, `amber`, `red` or `violet`, or null for none. Amber and red are also set in a heavier weight. |
 | `icon(Closure)` | Shows a small Flux icon before the value. The closure returns its name, or null for none. |
 | `view(string)` | Renders the cell with a Blade view that receives `$record` and `$column`. |

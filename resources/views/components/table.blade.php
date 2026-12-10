@@ -487,6 +487,21 @@
                                     {{ $column->value($record) }}
                                 @endif
 
+                                {{-- Copies the value, and shows a tick for a moment once it has. Seen on hover, or always where there is none. --}}
+                                @if ($column->isCopyable && ! $canEdit && ! $column->view && ($copyValue = $column->copyValue($record)) !== '')
+                                    <button
+                                        type="button"
+                                        x-data="{ copied: false }"
+                                        x-on:click.stop="navigator.clipboard.writeText({{ Js::from($copyValue) }}).then(() => { copied = true; setTimeout(() => copied = false, 1500) })"
+                                        aria-label="{{ __('Copy :column', ['column' => Str::lower($column->label)]) }}: {{ $recordTitle }}"
+                                        title="{{ __('Copy') }}"
+                                        class="ms-0.5 inline-flex cursor-pointer rounded p-0.5 align-[-3px] text-zinc-400 opacity-0 outline-sky-600 group-hover:opacity-100 hover:text-zinc-700 focus-visible:opacity-100 focus-visible:outline-2 dark:text-zinc-500 dark:hover:text-zinc-200 [@media(hover:none)]:opacity-100"
+                                    >
+                                        <flux:icon name="clipboard" variant="micro" class="size-3.5" x-show="! copied" />
+                                        <flux:icon name="check" variant="micro" class="size-3.5 text-green-600 dark:text-green-400" x-show="copied" x-cloak />
+                                    </button>
+                                @endif
+
                                 @if ($canEdit)
                                         </button>
 
