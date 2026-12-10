@@ -91,9 +91,11 @@
     {{--
         The page scrolls up and down and the table scrolls sideways, so a wide table never makes the
         whole page scroll sideways. A wrapper that scrolls traps `position: sticky`, so the column
-        headers are kept at the top of the window by the script instead.
+        headers are kept at the top of the window by the script instead. The wrapper is positioned so
+        that text for screen readers, which is taken out of the flow, scrolls with the table and does
+        not widen the page from a cell far to the right.
     --}}
-    <div data-table-scroll class="overflow-x-auto">
+    <div data-table-scroll class="relative overflow-x-auto">
         <table class="w-full min-w-max border-separate border-spacing-0 [&_tbody_tr:last-child_td]:border-b-0">
             <thead>
                 <tr>
