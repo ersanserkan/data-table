@@ -44,6 +44,9 @@ final class Filter
     /** @var (Closure(Builder<covariant Model>): mixed)|null */
     private ?Closure $relationQuery = null;
 
+    /** @var (Closure(Builder<covariant Model>, string, list<string>): mixed)|null */
+    private ?Closure $applyUsing = null;
+
     private function __construct(public readonly string $key)
     {
         $this->label = Table::defaultLabel($key);
@@ -151,6 +154,22 @@ final class Filter
     public function isText(): bool
     {
         return $this->type === 'text';
+    }
+
+    /**
+     * Narrow the query with a callback of your own instead of by the filter's column or relationship,
+     * e.g. for a value that is not a column. The callback receives the query, the operator as it is
+     * ("is", "is_not", "empty", "after", "between", ...) and the chosen values. It is called with no
+     * values for "empty" and "not_empty", and not at all while another operator has no value. The
+     * type still decides what the filter offers: its operators, options and fields.
+     *
+     * @param  Closure(Builder<covariant Model>, string, list<string>): mixed  $apply
+     */
+    public function using(Closure $apply): self
+    {
+        $this->applyUsing = $apply;
+
+        return $this;
     }
 
     /**
@@ -332,14 +351,25 @@ final class Filter
     }
 
     /**
-     * Narrow the query to records matching the chosen values.
+     * Narrow the query to records matching the chosen values: with the `using()` callback when
+     * the filter has one, or else by its column or relationship.
      *
      * @param  Builder<covariant Model>  $query
      * @param  list<string>  $values
      */
     public function apply(Builder $query, string $operator, array $values): void
     {
-        if ($this->isValueless($operator)) {
+        $isValueless = $this->isValueless($operator);
+
+        if ($this->applyUsing !== null) {
+            if ($isValueless || $values !== []) {
+                ($this->applyUsing)($query, $operator, $isValueless ? [] : $values);
+            }
+
+            return;
+        }
+
+        if ($isValueless) {
             $this->applyEmpty($query, $operator === 'empty');
 
             return;

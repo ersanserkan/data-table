@@ -268,6 +268,31 @@ A relationship or a column with more values than fit a list can load its options
 
 `label()`, `icon()` and `column()` work on every type. `options()` takes an array keyed by value, or a closure returning one.
 
+### Custom filters
+
+`using()` lets you narrow the query yourself, for a value that is not a column. The type still decides what the user sees — the operators, the options, the fields — and the callback receives the operator as it is and the chosen values:
+
+```php
+Filter::make('has_mobile_app')
+    ->label(__('Mobile app'))
+    ->boolean()
+    ->using(function (Builder $query, string $operator, array $values): void {
+        // "is" + "yes" and "is not" + "no" both ask for the records that have one.
+        $wanted = array_unique(array_map(fn (string $value): bool => ($value === 'yes') !== ($operator === 'is_not'), $values));
+
+        // Both "Yes" and "No" chosen: every record matches.
+        if (count($wanted) === 1) {
+            $hasApp = fn (Builder $accounts) => $accounts->where('is_primary', true)->whereHas('fcmTokens');
+
+            $wanted[0] ? $query->whereHas('accounts', $hasApp) : $query->whereDoesntHave('accounts', $hasApp);
+        }
+    }),
+```
+
+A `boolean()` filter sends `'yes'` and `'no'`, the default and `relation()` types the chosen option keys, `text()` and `number()` what was typed, and `date()` dates as `Y-m-d`, two of them for "between". For "is empty" and "is not empty" the callback is called with no values; add `withoutEmptyOperators()` if they make no sense for the filter. While another operator has no value yet, the callback is not called. A default filter with `using()` needs `options()`, as there is no column to read them from.
+
+The callback's conditions are kept in brackets of their own, so they combine correctly with the other filters under both "Match all" and "Match any".
+
 With two or more filters applied, the user can switch between **Match all** and **Match any**. The search box and the toggles always narrow the result, whichever is chosen.
 
 ## Sorting, toggles and grouping
