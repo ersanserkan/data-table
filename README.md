@@ -494,6 +494,8 @@ The file is built within the Livewire request, so this suits tens of thousands o
 
 Tables are paginated, with page sizes of 50, 100 and 250. Change them with `perPageOptions([25, 50])`.
 
+The page navigation shows the rows on the page and how many records there are in all: "1-50 / 198". With every record on the page it only shows the rows, "1-100". `paginationTotal(false)` always leaves the total out.
+
 `infiniteScroll()` loads more records as the user scrolls instead. Everything loaded stays on the page and is redrawn on every action, so use it for lists of a few hundred records.
 
 ## Trash

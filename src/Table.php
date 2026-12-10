@@ -41,6 +41,8 @@ final class Table
 
     public bool $isSelectable = true;
 
+    public bool $showsPaginationTotal = true;
+
     /** @var array<string, Toggle> */
     public array $toggles = [];
 
@@ -261,6 +263,17 @@ final class Table
     public function resizableColumns(bool $enabled = true): self
     {
         $this->hasResizableColumns = $enabled;
+
+        return $this;
+    }
+
+    /**
+     * Show how many records there are in all after the rows on the page: "1-50 / 198". With `false`
+     * the page navigation only shows the rows on the page.
+     */
+    public function paginationTotal(bool $enabled = true): self
+    {
+        $this->showsPaginationTotal = $enabled;
 
         return $this;
     }

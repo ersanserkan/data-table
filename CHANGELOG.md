@@ -4,6 +4,12 @@ All notable changes to this package are listed here, newest first. The format fo
 
 From 1.0 on the package follows [semantic versioning](https://semver.org): a patch release fixes, a minor release adds, and only a major release changes existing behaviour. The releases before 1.0 did not: there a minor release (0.2 to 0.3) could change existing behaviour.
 
+## 1.9.0 - 2026-12-10
+
+### Changed
+
+- The page navigation shows the total after the rows on the page: "1-50 / 198". It is left out when every record is on the page, and `paginationTotal(false)` always leaves it out. On a narrow screen the total is hidden while rows are selected, to leave room for the selection.
+
 ## 1.8.0 - 2026-12-10
 
 ### Added

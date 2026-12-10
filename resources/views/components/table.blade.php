@@ -791,6 +791,10 @@
             <flux:dropdown position="top" align="center">
                 <flux:button variant="ghost" size="sm" class="min-w-14 !rounded-full tabular-nums" aria-label="{{ __('Rows per page') }}">
                     {{ $records->firstItem() ?? 0 }}-{{ $records->lastItem() ?? 0 }}
+                    {{-- The total is left out when every record is on the page. On a narrow screen it makes room for the selection while rows are selected. --}}
+                    @if ($table->showsPaginationTotal && $records->hasPages())
+                        <span class="font-normal text-zinc-500 dark:text-zinc-400" x-bind:class="count > 0 && 'max-sm:hidden'">/ {{ number_format($records->total()) }}</span>
+                    @endif
                 </flux:button>
 
                 <flux:menu class="min-w-[10rem]">
