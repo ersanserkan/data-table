@@ -237,6 +237,14 @@ Clicking an editable cell turns it into a field. Enter or leaving the field save
 
 `Table::bulkEdit()` adds an "Edit" button to the bulk bar that sets one editable column of every selected record to the same value: `->bulkEdit()` offers every editable column, `->bulkEdit(['status', 'stock'])` only those, and `->bulkEdit(visible: fn () => ...)` limits it to some users. The value is checked against the column's rules first, and nothing is changed when it fails. It is off unless you call it, and it cannot be undone: with "Select all results" it changes every record the filters match.
 
+`alwaysVisible: true` shows the field in every cell that can be edited, without a click, for entering many values in a row:
+
+```php
+Column::make('stock')->number()->editable(rules: ['required', 'integer', 'min:0'], alwaysVisible: true, toast: false),
+```
+
+Leaving the field saves, and nothing is sent when the value was not changed; a list saves as soon as a choice is made. Enter leaves the field, Escape puts back the last saved value. Tab and Shift+Tab, and in a typed field the Down and Up arrows, move to the same column of the next or previous row that can be edited, past the buttons in between. A column with a number rule is typed as text here, so that `12,5` works as well as `12.5`. Records that cannot be edited show the plain value. Every save shows a toast with "Undo"; `toast: false` leaves it out, and with it the undo.
+
 By default the attribute with the column's key is updated. Pass `using: fn (Product $product, mixed $value) => ...` to save the value yourself, and `when: fn (Product $product) => ...` to limit editing to some records. Only real database columns can be edited.
 
 ## Filters

@@ -32,6 +32,12 @@ final class Column
 
     public bool $isEditable = false;
 
+    /** Whether an editable cell shows its field at all times, instead of after a click. */
+    public bool $isEditFieldAlwaysVisible = false;
+
+    /** Whether saving a cell says so in a toast, which also offers to undo it. */
+    public bool $showsEditToast = true;
+
     /** @var array<string, string>|null The choices offered while editing, keyed by value. */
     public ?array $editOptions = null;
 
@@ -289,14 +295,24 @@ final class Column
      * @param  array<string, string>|null  $options
      * @param  (Closure(Model, mixed): mixed)|null  $using  Saves the value itself instead of updating the attribute.
      * @param  (Closure(Model): bool)|null  $when  Limits editing to the records it accepts.
+     * @param  bool  $alwaysVisible  Shows the field in every cell that can be edited, without a click.
+     * @param  bool  $toast  Says that a cell was saved in a toast, which also offers to undo it.
      */
-    public function editable(array $rules = [], ?array $options = null, ?Closure $using = null, ?Closure $when = null): self
-    {
+    public function editable(
+        array $rules = [],
+        ?array $options = null,
+        ?Closure $using = null,
+        ?Closure $when = null,
+        bool $alwaysVisible = false,
+        bool $toast = true,
+    ): self {
         $this->isEditable = true;
         $this->editRules = $rules;
         $this->editOptions = $options;
         $this->editUsing = $using;
         $this->editableWhen = $when;
+        $this->isEditFieldAlwaysVisible = $alwaysVisible;
+        $this->showsEditToast = $toast;
 
         return $this;
     }

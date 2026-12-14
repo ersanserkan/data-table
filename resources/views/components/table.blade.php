@@ -443,97 +443,52 @@
                                 @php($cellIcon = $column->iconFor($record))
                                 @php($editValue = $canEdit ? $column->editValue($record) : '')
 
-                                {{-- An editable cell is a button showing the value; clicking it swaps in a field. --}}
-                                @if ($canEdit)
+                                {{-- With its field always visible the cell is the field itself, saved when it is left. --}}
+                                @if ($canEdit && $column->isEditFieldAlwaysVisible)
                                     <div
                                         wire:key="edit-{{ $recordKey }}-{{ $columnKey }}-{{ md5($editValue) }}"
-                                        x-data="dataTableCell({{ Js::from($recordKey) }}, {{ Js::from($columnKey) }}, {{ Js::from($editValue) }})"
+                                        x-data="dataTableField({{ Js::from($recordKey) }}, {{ Js::from($columnKey) }}, {{ Js::from($editValue) }}, {{ Js::from($column->editOptions === null && $column->editsNumber()) }})"
                                         @class(['flex flex-col', 'items-end' => $column->align === 'end', 'items-start' => $column->align !== 'end'])
                                     >
-                                        <button
-                                            type="button"
-                                            x-show="! editing"
-                                            x-on:click="start()"
-                                            aria-label="{{ __('Edit :column', ['column' => Str::lower($column->label)]) }}: {{ $recordTitle }}"
-                                            class="-mx-1.5 min-h-6 min-w-8 cursor-text rounded-md px-1.5 py-0.5 text-inherit outline-sky-600 hover:bg-white hover:ring-1 hover:ring-zinc-300 focus-visible:outline-2 dark:hover:bg-zinc-800 dark:hover:ring-zinc-600"
-                                        >
-                                @endif
-
-                                @if ($cellIcon)
-                                    <flux:icon :name="$cellIcon" variant="micro" class="me-1 inline size-3.5 align-[-2px]" />
-                                @endif
-
-                                @if ($column->view)
-                                    @include($column->view, ['record' => $record, 'column' => $column])
-                                @elseif ($column->isBadge())
-                                    @if (($badge = $column->value($record)) !== '')
-                                        <span class="{{ $badgeColors[$column->badgeColor($record)] ?? $badgeColors['zinc'] }} inline-flex rounded-lg px-2 py-0.5 text-xs font-medium">
-                                            {{ $badge }}
-                                        </span>
-                                    @endif
-                                @elseif ($column->isBoolean)
-                                    @if (($isTrue = $column->booleanValue($record)) !== null)
-                                        <flux:icon
-                                            :name="$isTrue ? 'check' : 'minus'"
-                                            @class(['inline size-4', 'text-green-600 dark:text-green-400' => $isTrue, 'text-zinc-400 dark:text-zinc-500' => ! $isTrue])
-                                        />
-                                        <span class="sr-only">{{ $isTrue ? __('Yes') : __('No') }}</span>
-                                    @endif
-                                @elseif (($cellValue = $column->value($record)) !== '' && ($cellUrl = $column->urlFor($record)))
-                                    <a
-                                        href="{{ $cellUrl }}"
-                                        @if ($column->opensInNewTab) target="_blank" rel="noopener" @endif
-                                        class="rounded underline decoration-zinc-300 underline-offset-2 outline-offset-2 outline-sky-600 hover:decoration-current focus-visible:outline-2 dark:decoration-zinc-600"
-                                    >{{ $cellValue }}</a>
-                                @else
-                                    {{ $column->value($record) }}
-                                @endif
-
-                                {{-- Copies the value, and shows a tick for a moment once it has. Seen on hover, or always where there is none. --}}
-                                @if ($column->isCopyable && ! $canEdit && ! $column->view && ($copyValue = $column->copyValue($record)) !== '')
-                                    <button
-                                        type="button"
-                                        x-data="{ copied: false }"
-                                        x-on:click.stop="navigator.clipboard.writeText({{ Js::from($copyValue) }}).then(() => { copied = true; setTimeout(() => copied = false, 1500) })"
-                                        aria-label="{{ __('Copy :column', ['column' => Str::lower($column->label)]) }}: {{ $recordTitle }}"
-                                        title="{{ __('Copy') }}"
-                                        class="ms-0.5 inline-flex cursor-pointer rounded p-0.5 align-[-3px] text-zinc-400 opacity-0 outline-sky-600 group-hover:opacity-100 hover:text-zinc-700 focus-visible:opacity-100 focus-visible:outline-2 dark:text-zinc-500 dark:hover:text-zinc-200 [@media(hover:none)]:opacity-100"
-                                    >
-                                        <flux:icon name="clipboard" variant="micro" class="size-3.5" x-show="! copied" />
-                                        <flux:icon name="check" variant="micro" class="size-3.5 text-green-600 dark:text-green-400" x-show="copied" x-cloak />
-                                    </button>
-                                @endif
-
-                                @if ($canEdit)
-                                        </button>
-
-                                        {{-- Flux puts these attributes on the field itself, so the wrapper is what gets hidden. --}}
-                                        <div x-show="editing" x-cloak @class(['-mx-1.5 max-w-full', 'w-24' => $column->editsNumber(), 'w-48' => ! $column->editsNumber()])>
+                                        <div @class(['max-w-full', 'w-full' => isset($widths[$columnKey]), 'w-24' => ! isset($widths[$columnKey]) && $column->editsNumber(), 'w-48' => ! isset($widths[$columnKey]) && ! $column->editsNumber()])>
                                             @if ($column->editOptions !== null)
                                                 <flux:select
                                                     size="xs"
                                                     x-ref="field"
                                                     x-model="draft"
+                                                    x-on:focus="enter()"
+                                                    x-on:blur="leave()"
                                                     x-on:change="save()"
-                                                    x-on:blur="cancel()"
-                                                    x-on:keydown.escape.stop="cancel()"
-                                                    aria-label="{{ $column->label }}"
+                                                    x-on:keydown.escape.stop="revert()"
+                                                    x-on:keydown.tab="move($event, $event.shiftKey ? -1 : 1)"
+                                                    x-bind:aria-invalid="error !== ''"
+                                                    data-table-field
+                                                    aria-label="{{ __('Edit :column', ['column' => Str::lower($column->label)]) }}: {{ $recordTitle }}"
                                                 >
                                                     @foreach ($column->editOptions as $optionValue => $optionLabel)
                                                         <flux:select.option value="{{ $optionValue }}">{{ $optionLabel }}</flux:select.option>
                                                     @endforeach
                                                 </flux:select>
                                             @else
+                                                {{-- A number is typed as text, so that a decimal comma can be typed too. --}}
                                                 <flux:input
                                                     size="xs"
                                                     x-ref="field"
                                                     x-model="draft"
-                                                    x-on:keydown.enter.prevent="save()"
-                                                    x-on:keydown.escape.stop="cancel()"
-                                                    x-on:blur="save()"
-                                                    :type="$column->editsNumber() ? 'number' : 'text'"
-                                                    step="any"
-                                                    aria-label="{{ $column->label }}"
+                                                    x-on:focus="enter()"
+                                                    x-on:blur="leave(true)"
+                                                    x-on:keydown.enter.prevent="$el.blur()"
+                                                    x-on:keydown.escape.stop="revert()"
+                                                    x-on:keydown.tab="move($event, $event.shiftKey ? -1 : 1)"
+                                                    x-on:keydown.down="move($event, 1)"
+                                                    x-on:keydown.up="move($event, -1)"
+                                                    x-bind:readonly="saving"
+                                                    x-bind:aria-invalid="error !== ''"
+                                                    type="text"
+                                                    :inputmode="$column->editsNumber() ? 'decimal' : null"
+                                                    autocomplete="off"
+                                                    data-table-field
+                                                    aria-label="{{ __('Edit :column', ['column' => Str::lower($column->label)]) }}: {{ $recordTitle }}"
                                                     :class:input="$column->editsNumber() ? 'text-right tabular-nums' : ''"
                                                 />
                                             @endif
@@ -541,6 +496,106 @@
 
                                         <p x-show="error" x-cloak x-text="error" class="mt-1 max-w-56 text-xs whitespace-normal text-red-600 dark:text-red-400" role="alert"></p>
                                     </div>
+                                @else
+                                    {{-- An editable cell is a button showing the value; clicking it swaps in a field. --}}
+                                    @if ($canEdit)
+                                        <div
+                                            wire:key="edit-{{ $recordKey }}-{{ $columnKey }}-{{ md5($editValue) }}"
+                                            x-data="dataTableCell({{ Js::from($recordKey) }}, {{ Js::from($columnKey) }}, {{ Js::from($editValue) }})"
+                                            @class(['flex flex-col', 'items-end' => $column->align === 'end', 'items-start' => $column->align !== 'end'])
+                                        >
+                                            <button
+                                                type="button"
+                                                x-show="! editing"
+                                                x-on:click="start()"
+                                                aria-label="{{ __('Edit :column', ['column' => Str::lower($column->label)]) }}: {{ $recordTitle }}"
+                                                class="-mx-1.5 min-h-6 min-w-8 cursor-text rounded-md px-1.5 py-0.5 text-inherit outline-sky-600 hover:bg-white hover:ring-1 hover:ring-zinc-300 focus-visible:outline-2 dark:hover:bg-zinc-800 dark:hover:ring-zinc-600"
+                                            >
+                                    @endif
+
+                                    @if ($cellIcon)
+                                        <flux:icon :name="$cellIcon" variant="micro" class="me-1 inline size-3.5 align-[-2px]" />
+                                    @endif
+
+                                    @if ($column->view)
+                                        @include($column->view, ['record' => $record, 'column' => $column])
+                                    @elseif ($column->isBadge())
+                                        @if (($badge = $column->value($record)) !== '')
+                                            <span class="{{ $badgeColors[$column->badgeColor($record)] ?? $badgeColors['zinc'] }} inline-flex rounded-lg px-2 py-0.5 text-xs font-medium">
+                                                {{ $badge }}
+                                            </span>
+                                        @endif
+                                    @elseif ($column->isBoolean)
+                                        @if (($isTrue = $column->booleanValue($record)) !== null)
+                                            <flux:icon
+                                                :name="$isTrue ? 'check' : 'minus'"
+                                                @class(['inline size-4', 'text-green-600 dark:text-green-400' => $isTrue, 'text-zinc-400 dark:text-zinc-500' => ! $isTrue])
+                                            />
+                                            <span class="sr-only">{{ $isTrue ? __('Yes') : __('No') }}</span>
+                                        @endif
+                                    @elseif (($cellValue = $column->value($record)) !== '' && ($cellUrl = $column->urlFor($record)))
+                                        <a
+                                            href="{{ $cellUrl }}"
+                                            @if ($column->opensInNewTab) target="_blank" rel="noopener" @endif
+                                            class="rounded underline decoration-zinc-300 underline-offset-2 outline-offset-2 outline-sky-600 hover:decoration-current focus-visible:outline-2 dark:decoration-zinc-600"
+                                        >{{ $cellValue }}</a>
+                                    @else
+                                        {{ $column->value($record) }}
+                                    @endif
+
+                                    {{-- Copies the value, and shows a tick for a moment once it has. Seen on hover, or always where there is none. --}}
+                                    @if ($column->isCopyable && ! $canEdit && ! $column->view && ($copyValue = $column->copyValue($record)) !== '')
+                                        <button
+                                            type="button"
+                                            x-data="{ copied: false }"
+                                            x-on:click.stop="navigator.clipboard.writeText({{ Js::from($copyValue) }}).then(() => { copied = true; setTimeout(() => copied = false, 1500) })"
+                                            aria-label="{{ __('Copy :column', ['column' => Str::lower($column->label)]) }}: {{ $recordTitle }}"
+                                            title="{{ __('Copy') }}"
+                                            class="ms-0.5 inline-flex cursor-pointer rounded p-0.5 align-[-3px] text-zinc-400 opacity-0 outline-sky-600 group-hover:opacity-100 hover:text-zinc-700 focus-visible:opacity-100 focus-visible:outline-2 dark:text-zinc-500 dark:hover:text-zinc-200 [@media(hover:none)]:opacity-100"
+                                        >
+                                            <flux:icon name="clipboard" variant="micro" class="size-3.5" x-show="! copied" />
+                                            <flux:icon name="check" variant="micro" class="size-3.5 text-green-600 dark:text-green-400" x-show="copied" x-cloak />
+                                        </button>
+                                    @endif
+
+                                    @if ($canEdit)
+                                            </button>
+
+                                            {{-- Flux puts these attributes on the field itself, so the wrapper is what gets hidden. --}}
+                                            <div x-show="editing" x-cloak @class(['-mx-1.5 max-w-full', 'w-24' => $column->editsNumber(), 'w-48' => ! $column->editsNumber()])>
+                                                @if ($column->editOptions !== null)
+                                                    <flux:select
+                                                        size="xs"
+                                                        x-ref="field"
+                                                        x-model="draft"
+                                                        x-on:change="save()"
+                                                        x-on:blur="cancel()"
+                                                        x-on:keydown.escape.stop="cancel()"
+                                                        aria-label="{{ $column->label }}"
+                                                    >
+                                                        @foreach ($column->editOptions as $optionValue => $optionLabel)
+                                                            <flux:select.option value="{{ $optionValue }}">{{ $optionLabel }}</flux:select.option>
+                                                        @endforeach
+                                                    </flux:select>
+                                                @else
+                                                    <flux:input
+                                                        size="xs"
+                                                        x-ref="field"
+                                                        x-model="draft"
+                                                        x-on:keydown.enter.prevent="save()"
+                                                        x-on:keydown.escape.stop="cancel()"
+                                                        x-on:blur="save()"
+                                                        :type="$column->editsNumber() ? 'number' : 'text'"
+                                                        step="any"
+                                                        aria-label="{{ $column->label }}"
+                                                        :class:input="$column->editsNumber() ? 'text-right tabular-nums' : ''"
+                                                    />
+                                                @endif
+                                            </div>
+
+                                            <p x-show="error" x-cloak x-text="error" class="mt-1 max-w-56 text-xs whitespace-normal text-red-600 dark:text-red-400" role="alert"></p>
+                                        </div>
+                                    @endif
                                 @endif
                             </td>
                         @endforeach

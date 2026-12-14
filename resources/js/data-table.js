@@ -276,6 +276,9 @@ const registerDataTable = () => {
         },
     }));
 
+    // The always-visible field that has the focus, as "record:column", or null.
+    let focusedField = null;
+
     /**
      * A cell of `<x-data-table>` whose value is edited in place. Enter or leaving the field
      * saves, Escape gives up, and a value the server refuses keeps the field open with its error.
@@ -330,6 +333,105 @@ const registerDataTable = () => {
                 this.error = result.error;
             } else {
                 this.editing = false;
+            }
+        },
+    }));
+
+    /**
+     * A cell of `<x-data-table>` that shows its field at all times. Leaving the field saves, Enter
+     * leaves it, Escape puts back what was last saved, and a value the server refuses stays in the
+     * field with its error. Tab and the arrow keys move along the column, from row to row.
+     */
+    Alpine.data('dataTableField', (record, column, value, isNumber = false) => ({
+        saving: false,
+        saved: value,
+        draft: value,
+        error: '',
+
+        init() {
+            // A value changed on the server draws the cell anew. The field that had the focus takes it back.
+            if (focusedField === `${record}:${column}` && document.activeElement === document.body) {
+                this.$nextTick(() => this.$refs.field.focus());
+            }
+        },
+
+        enter() {
+            focusedField = `${record}:${column}`;
+
+            this.$refs.field.select?.();
+        },
+
+        // A field taken off the page loses the focus too, while still on it. A moment later it is gone,
+        // which tells it from a field the user left: only that one is saved.
+        leave(saves = false) {
+            const field = this.$refs.field;
+
+            queueMicrotask(() => {
+                if (! field.isConnected) {
+                    return;
+                }
+
+                if (focusedField === `${record}:${column}`) {
+                    focusedField = null;
+                }
+
+                if (saves) {
+                    this.save();
+                }
+            });
+        },
+
+        revert() {
+            this.draft = this.saved;
+            this.error = '';
+
+            this.$refs.field.blur();
+        },
+
+        // Focus the field of the same column a row further on or back, past every control in between.
+        move(event, step) {
+            const selector = `td[data-column="${CSS.escape(column)}"] [data-table-field]`;
+            const fields = [...this.$el.closest('table').querySelectorAll(selector)];
+            const target = fields[fields.indexOf(this.$refs.field) + step];
+
+            // At either end Tab goes on to whatever follows the table, and an arrow key stays put.
+            if (target || event.key !== 'Tab') {
+                event.preventDefault();
+            }
+
+            target?.focus();
+        },
+
+        async save() {
+            if (this.saving) {
+                return;
+            }
+
+            // A number may be typed with a decimal comma, which the server would not take.
+            const typed = String(this.draft ?? '');
+            const draft = isNumber ? typed.trim().replaceAll(',', '.') : typed;
+
+            if (draft === String(this.saved)) {
+                this.draft = this.saved;
+                this.error = '';
+
+                return;
+            }
+
+            this.saving = true;
+
+            try {
+                const result = await this.$wire.updateCell(record, column, draft);
+
+                this.error = result?.error ?? '';
+
+                // The same value written differently leaves the cell as it is, so the field is told of it here.
+                if (! this.error && this.draft === typed) {
+                    this.saved = result?.value ?? draft;
+                    this.draft = this.saved;
+                }
+            } finally {
+                this.saving = false;
             }
         },
     }));

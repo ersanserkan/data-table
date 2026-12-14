@@ -1687,9 +1687,10 @@ trait WithDataTable
 
     /**
      * Save a value the user typed into a cell. Only editable columns of records the table
-     * shows can be written, and the value must pass the column's rules.
+     * shows can be written, and the value must pass the column's rules. A saved value comes
+     * back as the record now holds it, which a cast may have written differently.
      *
-     * @return array{error: ?string}
+     * @return array{error: ?string, value?: string}
      */
     public function updateCell(string $recordKey, string $columnKey, ?string $value): array
     {
@@ -1718,13 +1719,17 @@ trait WithDataTable
 
         $this->forgetViewCounts();
 
-        Flux::toast(__(':column updated', ['column' => $column->label]), duration: 8000, action: $this->offerUndo([
-            'type' => 'cells',
-            'column' => $column->key,
-            'changes' => [$recordKey => ['before' => $before, 'after' => $column->editValue($record->refresh())]],
-        ]));
+        $after = $column->editValue($record->refresh());
 
-        return ['error' => null];
+        if ($column->showsEditToast) {
+            Flux::toast(__(':column updated', ['column' => $column->label]), duration: 8000, action: $this->offerUndo([
+                'type' => 'cells',
+                'column' => $column->key,
+                'changes' => [$recordKey => ['before' => $before, 'after' => $after]],
+            ]));
+        }
+
+        return ['error' => null, 'value' => $after];
     }
 
     /**

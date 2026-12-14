@@ -4,6 +4,14 @@ All notable changes to this package are listed here, newest first. The format fo
 
 From 1.0 on the package follows [semantic versioning](https://semver.org): a patch release fixes, a minor release adds, and only a major release changes existing behaviour. The releases before 1.0 did not: there a minor release (0.2 to 0.3) could change existing behaviour.
 
+## 1.10.0 - 2026-12-14
+
+### Added
+
+- `Column::editable(alwaysVisible: true)` shows the field in every cell that can be edited, without a click. Leaving the field saves, Enter leaves it, Escape puts back the last saved value, and Tab, Shift+Tab and the Down and Up arrows move along the column from row to row. A number can be typed with a decimal comma.
+- `Column::editable(toast: false)` saves a cell without the "updated" toast, and so without its "Undo".
+- `updateCell()` also returns the saved value, as `value`.
+
 ## 1.9.0 - 2026-12-10
 
 ### Changed
