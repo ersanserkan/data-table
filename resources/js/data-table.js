@@ -218,6 +218,45 @@ const registerDataTable = () => {
     Alpine.data('dataTableFilterBar', filterBar);
 
     /**
+     * Which groups of each table are folded, keyed by the table's key, so that the menu of the
+     * toolbar can fold them all as well as the table's own heading. A page reached again with
+     * wire:navigate keeps the store it already has.
+     */
+    if (! Alpine.store('dataTableGroups')) {
+        Alpine.store('dataTableGroups', {
+            // The folded groups of each table.
+            collapsed: {},
+            // Every group of each table's results, as the table last drew them.
+            groups: {},
+
+            isCollapsed(table, group) {
+                return (this.collapsed[table] ?? []).includes(group);
+            },
+
+            allCollapsed(table) {
+                const groups = this.groups[table] ?? [];
+
+                return groups.length > 0 && groups.every((group) => this.isCollapsed(table, group));
+            },
+
+            toggle(table, group) {
+                const collapsed = this.collapsed[table] ?? [];
+
+                this.collapsed[table] = collapsed.includes(group)
+                    ? collapsed.filter((other) => other !== group)
+                    : [...collapsed, group];
+            },
+
+            // Folds every group, or opens them all when every one is folded already.
+            toggleAll(table) {
+                this.collapsed[table] = this.allCollapsed(table)
+                    ? []
+                    : [...new Set([...(this.collapsed[table] ?? []), ...(this.groups[table] ?? [])])];
+            },
+        });
+    }
+
+    /**
      * The options of a filter that are searched on the server. Nothing is loaded until the panel is
      * first shown. The chosen values always lead the list, whether or not the search finds them.
      */
@@ -443,7 +482,9 @@ const registerDataTable = () => {
     Alpine.data('dataTable', () => ({
         table: null,
         lastToggledIndex: null,
-        collapsedGroups: [],
+        // Every key of the groups whose heading selected them, for the results they were loaded for.
+        groupKeys: {},
+        groupKeysSignature: '',
         pending: { key: '', scope: 'bulk', record: null, recordTitle: '', title: '', message: '' },
 
         stopPinningHeader: null,
@@ -461,8 +502,21 @@ const registerDataTable = () => {
                 this.stickyTop = stickyTopOf(this.table);
                 pin();
             };
+            this.groupKeysSignature = this.table.dataset.resultsSignature;
+            // The groups the menu of the toolbar folds all at once.
+            const shareGroups = () => {
+                this.$store.dataTableGroups.groups[this.table.dataset.tableKey] = JSON.parse(this.table.dataset.groupValues || '[]');
+            };
+            shareGroups();
+
             const stopFollowingUpdates = Livewire.hook('morphed', ({ component }) => {
                 if (component.el === this.$wire.$el) {
+                    if (this.table.dataset.resultsSignature !== this.groupKeysSignature) {
+                        this.groupKeysSignature = this.table.dataset.resultsSignature;
+                        this.groupKeys = {};
+                    }
+
+                    shareGroups();
                     pin();
                 }
             });
@@ -547,13 +601,19 @@ const registerDataTable = () => {
 
         // Folded groups are only remembered until the page is left.
         isCollapsed(group) {
-            return this.collapsedGroups.includes(group);
+            return this.$store.dataTableGroups.isCollapsed(this.table.dataset.tableKey, group);
+        },
+
+        get allCollapsed() {
+            return this.$store.dataTableGroups.allCollapsed(this.table.dataset.tableKey);
+        },
+
+        toggleAllGroups() {
+            this.$store.dataTableGroups.toggleAll(this.table.dataset.tableKey);
         },
 
         toggleGroup(group) {
-            this.collapsedGroups = this.isCollapsed(group)
-                ? this.collapsedGroups.filter((collapsed) => collapsed !== group)
-                : [...this.collapsedGroups, group];
+            this.$store.dataTableGroups.toggle(this.table.dataset.tableKey, group);
         },
 
         // Resizes a column while its edge is dragged and saves the width once it is let go.
@@ -649,6 +709,54 @@ const registerDataTable = () => {
 
             if (wasFiltered) {
                 this.$wire.$refresh();
+            }
+        },
+
+        // How much of a group is selected: "all", "some" or "none". A group whose size is not known
+        // yet, or with rows not loaded, is at most "some" until every key of it has been asked for.
+        groupSelection(group, loadedKeys, size) {
+            if (this.$wire.selectAllResults) {
+                return 'all';
+            }
+
+            const keys = this.groupKeys[group] ?? loadedKeys;
+            const selectedCount = keys.filter((key) => this.isSelected(key)).length;
+            const hasEveryKey = group in this.groupKeys || (size !== null && keys.length >= size);
+
+            if (selectedCount === 0) {
+                return 'none';
+            }
+
+            return selectedCount === keys.length && hasEveryKey ? 'all' : 'some';
+        },
+
+        // Selects every result of a group, also those not loaded yet, or lets them all go when every
+        // one is selected. The keys of the rows not loaded are asked of the server once.
+        async toggleGroupSelection(group, loadedKeys, size) {
+            const shouldSelect = this.groupSelection(group, loadedKeys, size) !== 'all';
+            let keys = this.groupKeys[group] ?? loadedKeys;
+
+            if (shouldSelect && ! (group in this.groupKeys) && (size === null || loadedKeys.length < size)) {
+                const signature = this.table.dataset.resultsSignature;
+                keys = await this.$wire.groupKeys(group);
+
+                if (signature === this.table.dataset.resultsSignature) {
+                    this.groupKeys = { ...this.groupKeys, [group]: keys };
+                }
+            }
+
+            let selected = this.$wire.selectAllResults ? [...this.pageKeys] : [...this.$wire.selected];
+
+            selected = shouldSelect
+                ? [...new Set([...selected, ...keys])]
+                : selected.filter((selectedKey) => ! keys.includes(selectedKey));
+
+            this.$wire.selectAllResults = false;
+            this.$wire.selected = selected;
+            this.lastToggledIndex = null;
+
+            if (selected.length === 0 && this.$wire.showOnlySelected) {
+                this.clearSelection();
             }
         },
 

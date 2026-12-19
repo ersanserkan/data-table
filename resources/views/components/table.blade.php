@@ -16,6 +16,17 @@
     $awaitsTotals = $table->defersSummaries && $deferredTotals === null;
     $groupCounts = $table->defersSummaries ? ($deferredTotals['groupCounts'] ?? []) : $livewire->groupCounts;
     $previousGroupValue = null;
+    // Every group of the results, as text, for folding them all at once: those counted and those on this page.
+    $groupValues = $group
+        ? array_values(array_unique([
+            ...array_map(strval(...), array_keys($groupCounts)),
+            ...$records->getCollection()->map(fn ($record) => $group->valueFor($record))->all(),
+        ]))
+        : [];
+    // The keys of each group's rows on this page, which the group's heading selects together.
+    $groupPageKeys = $group && $table->isSelectable
+        ? $records->getCollection()->groupBy(fn ($record) => $group->valueFor($record))->map(fn ($groupRecords) => $groupRecords->map(fn ($record) => (string) $record->getKey())->values()->all())->all()
+        : [];
     $widths = $livewire->currentWidths;
     $widthStyle = fn (string $key): string => isset($widths[$key]) ? "width:{$widths[$key]}px;min-width:{$widths[$key]}px;max-width:{$widths[$key]}px" : '';
     $hasCriteria = $livewire->search !== '' || $livewire->activeFilters !== [];
@@ -77,6 +88,9 @@
     data-table-key="{{ $table->key }}"
     data-page-keys="{{ json_encode($pageKeys) }}"
     data-total="{{ $records->total() }}"
+    data-group-values="{{ json_encode($groupValues) }}"
+    {{-- What the results depend on, so that the keys of whole groups loaded for selecting are forgotten when it changes. --}}
+    data-results-signature="{{ $group && $table->isSelectable ? md5(serialize([$livewire->search, $livewire->filters, $livewire->currentMatch, $livewire->currentTrash, $livewire->toggles, $group->key, $livewire->showOnlySelected, $groupCounts])) : '' }}"
     {{ $attributes->class('relative isolate text-[13px] text-zinc-900 dark:text-zinc-100') }}
 >
     <div wire:loading.delay class="absolute inset-x-3 top-0 z-40 h-0.5 animate-pulse rounded-full bg-sky-500"></div>
@@ -229,7 +243,26 @@
                     @endif
 
                     <th class="{{ $headerCell }} sticky z-20 text-left {{ $primaryOffset }}" @if ($primary->sortKey) aria-sort="{{ $ariaSort($primary->sortKey) }}" @endif>
-                        <span x-bind:class="count > 0 && 'sm:invisible'">
+                        <span x-bind:class="count > 0 && 'sm:invisible'" class="inline-flex items-center gap-1.5">
+                            {{-- Folds every group, or opens them all again when every one is folded. --}}
+                            @if ($group)
+                                <button
+                                    type="button"
+                                    data-collapse="{{ __('Collapse all groups') }}"
+                                    data-expand="{{ __('Expand all groups') }}"
+                                    x-on:click="toggleAllGroups()"
+                                    x-bind:aria-label="allCollapsed ? $el.dataset.expand : $el.dataset.collapse"
+                                    x-bind:aria-expanded="! allCollapsed"
+                                    {{-- Pulled back by the cell's padding beyond a group heading's, so it lines up with the groups' arrows. --}}
+                                    @class([
+                                        'inline-flex cursor-pointer rounded p-0.5 text-zinc-500 outline-sky-600 hover:text-zinc-900 focus-visible:outline-2 dark:text-zinc-400 dark:hover:text-zinc-100',
+                                        $table->isSelectable ? '-ms-2.5' : '-ms-0.5',
+                                    ])
+                                >
+                                    <flux:icon name="chevrons-down-up" class="size-3.5" x-show="! allCollapsed" />
+                                    <flux:icon name="chevrons-up-down" class="size-3.5" x-show="allCollapsed" x-cloak />
+                                </button>
+                            @endif
                             @if ($primary->sortKey)
                                 <button type="button" wire:click="sort('{{ $primary->sortKey }}')" class="{{ $sortButton }}">
                                     {{ $primary->label }}
@@ -324,12 +357,30 @@
                         @php($previousGroupValue = $groupValue)
 
                         <tr wire:key="group-{{ $groupValue }}">
-                            <td colspan="{{ count($visibleColumns) + $fixedCells }}" class="border-b border-zinc-100 bg-zinc-50 p-0 dark:border-zinc-700/60 dark:bg-zinc-900/60">
+                            {{-- The group's own checkbox selects its rows on this page. --}}
+                            @if ($table->isSelectable)
+                                {{-- The group's value, its loaded keys and its size, or null while the size is still loading. --}}
+                                @php($groupArgs = Js::from($groupValue).', '.Js::from($groupPageKeys[$groupValue] ?? []).', '.Js::from($awaitsTotals ? null : ($groupCounts[$groupValue] ?? 0)))
+                                <td class="sticky left-0 z-[5] w-10 border-b border-zinc-100 bg-zinc-50 py-1.5 ps-3 pe-1 dark:border-zinc-700/60 dark:bg-zinc-900">
+                                    <div class="flex items-center">
+                                        <flux:checkbox
+                                            aria-label="{{ __('Select all in :group', ['group' => $group->titleFor($record)]) }}"
+                                            x-bind:checked="groupSelection({{ $groupArgs }}) === 'all'"
+                                            x-bind:data-indeterminate="groupSelection({{ $groupArgs }}) === 'some'"
+                                            x-on:click="toggleGroupSelection({{ $groupArgs }})"
+                                        />
+                                    </div>
+                                </td>
+                            @endif
+                            <td colspan="{{ count($visibleColumns) + $fixedCells - ($table->isSelectable ? 1 : 0) }}" class="border-b border-zinc-100 bg-zinc-50 p-0 dark:border-zinc-700/60 dark:bg-zinc-900/60">
                                 <button
                                     type="button"
                                     x-on:click="toggleGroup({{ Js::from($groupValue) }})"
                                     x-bind:aria-expanded="! isCollapsed({{ Js::from($groupValue) }})"
-                                    class="sticky left-0 flex cursor-pointer items-center gap-2 px-3 py-1.5 font-medium outline-sky-600 focus-visible:outline-2"
+                                    @class([
+                                        'sticky flex cursor-pointer items-center gap-2 py-1.5 pe-3 font-medium outline-sky-600 focus-visible:outline-2',
+                                        $table->isSelectable ? 'left-10 ps-1' : 'left-0 ps-3',
+                                    ])
                                 >
                                     <flux:icon
                                         name="chevron-down"

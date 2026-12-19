@@ -237,6 +237,39 @@ trait WithDataTable
     }
 
     /**
+     * Get the keys of every result in a group, also those not loaded yet, for its heading to select.
+     *
+     * @return list<string>
+     */
+    #[Renderless]
+    public function groupKeys(string $value): array
+    {
+        $group = $this->dataTable->groups[$this->currentGroup] ?? null;
+
+        if ($group === null || ! $this->dataTable->isSelectable) {
+            return [];
+        }
+
+        $query = $this->filteredQuery();
+
+        if ($this->showsOnlySelected() && ! $this->selectsAllResults()) {
+            $query->whereKey($this->selectedKeys());
+        }
+
+        $column = $query->qualifyColumn($group->column);
+
+        // Records without a value share the empty group, as in the group counts.
+        $value === ''
+            ? $query->where(fn (Builder $query) => $query->whereNull($column)->orWhere($column, ''))
+            : $query->where($column, $value);
+
+        return $query->toBase()->reorder()->pluck($query->getModel()->getQualifiedKeyName())
+            ->map(fn (mixed $key): string => (string) $key)
+            ->values()
+            ->all();
+    }
+
+    /**
      * Go back to the first page, or to the first batch of an infinitely scrolling table.
      */
     protected function backToStart(): void

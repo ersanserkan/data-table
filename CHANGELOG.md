@@ -9,6 +9,8 @@ From 1.0 on the package follows [semantic versioning](https://semver.org): a pat
 ### Added
 
 - `exportable(using:)` builds the download with a callback of your own instead of the CSV file, e.g. an Excel file. It gets the query of the exported records, already filtered and in the table's order, the exported columns and the file name without an extension. The export buttons then say "Export :count results", without "as CSV". `export()` and `exportSelected()` now declare `?Response` instead of `?StreamedResponse`.
+- A grouped table that can select rows has a checkbox in each group's heading. It selects every result of the group, also the rows on other pages or not loaded yet, or lets them go when every one is selected, and shows a dash while only some are. The keys of the rows not loaded come from the new `groupKeys()` method.
+- A grouped table has a button before the primary column's heading, and another beside "Group by" in the toolbar's menu, that folds every group at once, or opens them all again when every one is folded.
 
 ## 1.10.0 - 2026-12-14
 

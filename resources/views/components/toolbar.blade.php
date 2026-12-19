@@ -375,6 +375,24 @@
                 <div class="flex h-8 items-center gap-1.5 px-2">
                     <span class="flex-1">{{ __('Group by') }}</span>
 
+                    {{-- Like the sort's direction, folding every group has its own button. --}}
+                    @if ($currentGroup !== '')
+                        <flux:button
+                            variant="ghost"
+                            size="xs"
+                            square
+                            data-collapse="{{ __('Collapse all groups') }}"
+                            data-expand="{{ __('Expand all groups') }}"
+                            x-on:click="$store.dataTableGroups.toggleAll({{ Js::from($table->key) }})"
+                            x-bind:aria-label="$store.dataTableGroups.allCollapsed({{ Js::from($table->key) }}) ? $el.dataset.expand : $el.dataset.collapse"
+                            x-bind:title="$store.dataTableGroups.allCollapsed({{ Js::from($table->key) }}) ? $el.dataset.expand : $el.dataset.collapse"
+                            x-bind:aria-expanded="! $store.dataTableGroups.allCollapsed({{ Js::from($table->key) }})"
+                        >
+                            <flux:icon name="chevrons-down-up" class="size-4" x-show="! $store.dataTableGroups.allCollapsed({{ Js::from($table->key) }})" />
+                            <flux:icon name="chevrons-up-down" class="size-4" x-show="$store.dataTableGroups.allCollapsed({{ Js::from($table->key) }})" x-cloak />
+                        </flux:button>
+                    @endif
+
                     <flux:dropdown align="end">
                         <button
                             type="button"
