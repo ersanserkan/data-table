@@ -55,7 +55,11 @@
         {{-- The counts load once the page is drawn, and again after an action emptied them. --}}
         @if ($table->hasViewCounts) x-effect="Object.keys($wire.viewCounts).length === 0 && $wire.loadViewCounts()" @endif
     >
-        <div class="min-w-0 flex-1" x-effect="$wire.view; $nextTick(() => $el.querySelector('[data-selected]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))">
+        {{--
+            Flux keeps the selected tab on the page and reads the server's choice only once, so a view the
+            server picks (the "All" view after a delete) is selected here too, then scrolled into sight.
+        --}}
+        <div class="min-w-0 flex-1" x-effect="let view = $wire.view; $nextTick(() => { $el.querySelector('ui-tab-group')?.selectPanel('view-tab-' + view); $el.querySelector('[data-selected]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) })">
             {{-- Flux looks for a tab's group and panel whenever the tabs change, so each view gets an empty one. --}}
             <flux:tab.group>
             {{--

@@ -48,7 +48,8 @@
 
     <div class="{{ $footer }}">
         <flux:modal.close><flux:button variant="filled" size="sm">{{ __('Cancel') }}</flux:button></flux:modal.close>
-        <flux:button size="sm" variant="danger" wire:click="deleteView">{{ __('Delete view') }}</flux:button>
+        {{-- The "All" tab is selected before the view's tab goes, so the tabs are never left without one. --}}
+        <flux:button size="sm" variant="danger" x-on:click="$wire.$el.querySelector('ui-tab-group')?.selectPanel('view-tab-all')" wire:click="deleteView">{{ __('Delete view') }}</flux:button>
     </div>
 </flux:modal>
 
