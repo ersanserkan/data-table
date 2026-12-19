@@ -498,6 +498,30 @@ Cells hold the shown text, except that `number()` and `money()` columns are writ
 
 The file is built within the Livewire request, so this suits tens of thousands of rows, not millions.
 
+### Other formats
+
+`using` hands the export to a callback of your own, e.g. to download an Excel file. With [fast-excel](https://github.com/rap2hpoutre/fast-excel), installed in your app:
+
+```php
+use ErsanSerkan\DataTable\Column;
+use Illuminate\Database\Eloquent\Builder;
+use Rap2hpoutre\FastExcel\FastExcel;
+use Symfony\Component\HttpFoundation\Response;
+
+->exportable(using: fn (Builder $query, array $columns, string $fileName): Response =>
+    (new FastExcel($query->cursor()))->download($fileName.'.xlsx', fn (Product $record): array => collect($columns)
+        ->mapWithKeys(fn (Column $column): array => [$column->label => $column->exportValue($record)])
+        ->all()))
+```
+
+The callback gets three arguments and returns the response to download: a `StreamedResponse` or `BinaryFileResponse`, as `response()->download()` and `response()->streamDownload()` give, since Livewire only downloads those.
+
+- `$query`: the records to export, already narrowed by the search, filters and switches, or to the selected records for "Export selected", and ordered as the table shows them. Pagination is not applied.
+- `$columns`: the exported `Column`s in the file's order: the primary column, the visible columns, then the `exportOnly()` ones. `$column->label` is the heading and `$column->exportValue($record)` the value the CSV file would hold.
+- `$fileName`: the file name without an extension, `products-2026-11-27`. The callback adds the extension.
+
+The buttons then say "Export 198 results" without naming a format, and `name`, `visible` and `inlineSelected` work as before. Livewire sends a download as part of its response, so the whole file is held in memory: the same limit of tens of thousands of rows applies.
+
 ## Pagination
 
 Tables are paginated, with page sizes of 50, 100 and 250. Change them with `perPageOptions([25, 50])`.

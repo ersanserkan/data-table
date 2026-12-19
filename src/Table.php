@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use LogicException;
+use Symfony\Component\HttpFoundation\Response;
 
 final class Table
 {
@@ -85,6 +86,9 @@ final class Table
     public ?string $exportName = null;
 
     public bool $exportsSelectedInline = false;
+
+    /** @var (Closure(Builder<covariant Model>, list<Column>, string): Response)|null */
+    private ?Closure $exportUsing = null;
 
     public bool $hasViewCounts = false;
 
@@ -548,15 +552,44 @@ final class Table
      * Let the user download the records as a CSV file named after the table, or after the given name.
      * The callback can limit this to some users, e.g. with a permission check. With `inlineSelected`
      * "Export selected" is a button on the bulk actions bar instead of an item in its "More actions" menu.
+     * With `using` the callback builds the download instead of the CSV file, e.g. an Excel file: it gets
+     * the query of the exported records in the table's order, the exported columns and the file name
+     * without an extension, and returns the response to download: a StreamedResponse or a
+     * BinaryFileResponse, which are what Livewire downloads.
      *
      * @param  (Closure(): bool)|null  $visible
+     * @param  (Closure(Builder<covariant Model>, list<Column>, string): Response)|null  $using
      */
-    public function exportable(?string $name = null, ?Closure $visible = null, ?bool $inlineSelected = null): self
+    public function exportable(?string $name = null, ?Closure $visible = null, ?bool $inlineSelected = null, ?Closure $using = null): self
     {
         $this->exportName = $visible === null || $visible() ? $name ?? $this->key : null;
         $this->exportsSelectedInline = $inlineSelected ?? $this->exportsSelectedInline;
+        $this->exportUsing = $using ?? $this->exportUsing;
 
         return $this;
+    }
+
+    /**
+     * Whether a callback of `exportable(using:)` builds the download instead of the CSV file.
+     */
+    public function exportsWithCallback(): bool
+    {
+        return $this->exportUsing !== null;
+    }
+
+    /**
+     * Build the download with the callback of `exportable(using:)`.
+     *
+     * @param  Builder<covariant Model>  $query
+     * @param  list<Column>  $columns
+     */
+    public function exportWithCallback(Builder $query, array $columns, string $fileName): Response
+    {
+        if ($this->exportUsing === null) {
+            throw new LogicException('The table has no export callback: pass one with exportable(using: ...).');
+        }
+
+        return ($this->exportUsing)($query, $columns, $fileName);
     }
 
     /**

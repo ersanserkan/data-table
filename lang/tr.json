@@ -49,6 +49,7 @@
     "Edit :column": ":column alanını düzenle",
     "Edit selected": "Seçilenleri düzenle",
     "ends with": "ile biter",
+    "Export :count results": ":count sonucu dışa aktar",
     "Export :count results as CSV": ":count sonucu CSV olarak dışa aktar",
     "Export selected": "Seçilenleri dışa aktar",
     "Field": "Alan",

@@ -297,7 +297,9 @@
         @endif
 
         @if ($table->exportName !== null)
-            @php($exportLabel = __('Export :count results as CSV', ['count' => $livewire->records->total()]))
+            @php($exportLabel = $table->exportsWithCallback()
+                ? __('Export :count results', ['count' => $livewire->records->total()])
+                : __('Export :count results as CSV', ['count' => $livewire->records->total()]))
 
             <flux:button
                 icon:variant="outline"

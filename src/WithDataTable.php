@@ -17,6 +17,7 @@ use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Renderless;
 use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -1603,23 +1604,51 @@ trait WithDataTable
     }
 
     /**
-     * Download every record matching the search, filters and switches as a CSV file.
+     * Download every record matching the search, filters and switches as a CSV file,
+     * or as the file the callback of `exportable(using:)` builds.
      */
-    public function export(): ?StreamedResponse
+    public function export(): ?Response
     {
-        return $this->streamCsv($this->filteredQuery());
+        return $this->streamExport($this->filteredQuery());
     }
 
     /**
-     * Download the selected records as a CSV file.
+     * Download the selected records as a CSV file, or as the file the callback of `exportable(using:)` builds.
      */
-    public function exportSelected(): ?StreamedResponse
+    public function exportSelected(): ?Response
     {
         if (! $this->dataTable->isSelectable) {
             return null;
         }
 
-        return $this->streamCsv($this->selectedQuery());
+        return $this->streamExport($this->selectedQuery());
+    }
+
+    /**
+     * Download the records of a query: with the callback of `exportable(using:)` when the table has one,
+     * in the current sort order and with the exported columns, otherwise as a CSV file.
+     *
+     * @param  Builder<covariant Model>  $query
+     */
+    protected function streamExport(Builder $query): ?Response
+    {
+        $table = $this->dataTable;
+
+        if ($table->exportName === null) {
+            return null;
+        }
+
+        if (! $table->exportsWithCallback()) {
+            return $this->streamCsv($query);
+        }
+
+        $this->applyOrder($query);
+
+        return $table->exportWithCallback(
+            $query,
+            $table->exportColumns($this->visibleColumns),
+            $table->exportName.'-'.now()->toDateString(),
+        );
     }
 
     /**

@@ -4,6 +4,12 @@ All notable changes to this package are listed here, newest first. The format fo
 
 From 1.0 on the package follows [semantic versioning](https://semver.org): a patch release fixes, a minor release adds, and only a major release changes existing behaviour. The releases before 1.0 did not: there a minor release (0.2 to 0.3) could change existing behaviour.
 
+## Unreleased
+
+### Added
+
+- `exportable(using:)` builds the download with a callback of your own instead of the CSV file, e.g. an Excel file. It gets the query of the exported records, already filtered and in the table's order, the exported columns and the file name without an extension. The export buttons then say "Export :count results", without "as CSV". `export()` and `exportSelected()` now declare `?Response` instead of `?StreamedResponse`.
+
 ## 1.10.0 - 2026-12-14
 
 ### Added
