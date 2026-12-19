@@ -6,6 +6,8 @@ From 1.0 on the package follows [semantic versioning](https://semver.org): a pat
 
 ## Unreleased
 
+## 1.13.0 - 2026-12-19
+
 ### Added
 
 - An eye button beside "Columns" in the column manager shows every column, or hides them all when every one is shown. `toggleAllColumns()` on the component does the same.
