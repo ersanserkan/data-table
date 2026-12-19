@@ -6,6 +6,10 @@ From 1.0 on the package follows [semantic versioning](https://semver.org): a pat
 
 ## Unreleased
 
+### Changed
+
+- The Turkish label of "Show all selected" reads "Yalnızca seçilileri göster".
+
 ## 1.13.1 - 2026-12-20
 
 ### Fixed
