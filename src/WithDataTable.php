@@ -932,6 +932,16 @@ trait WithDataTable
     }
 
     /**
+     * Show every column, or hide them all when every one is already shown.
+     */
+    public function toggleAllColumns(): void
+    {
+        $this->setVisibleColumns(array_diff($this->orderedColumns, $this->visibleColumns) === []
+            ? []
+            : $this->orderedColumns);
+    }
+
+    /**
      * Move a column to a new position in the column manager.
      */
     public function reorderColumn(string $column, int $position): void

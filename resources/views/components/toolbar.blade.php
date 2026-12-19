@@ -532,7 +532,19 @@
                 <div class="-mx-1.5 my-2 border-t border-zinc-200 dark:border-zinc-700"></div>
             @endif
 
-            <div class="px-2 py-1 text-xs text-zinc-500 dark:text-zinc-400">{{ __('Columns') }}</div>
+            @php($allColumnsVisible = array_diff($livewire->orderedColumns, $visibleColumns) === [])
+
+            <div class="flex items-center gap-2 px-2 py-1 text-xs text-zinc-500 dark:text-zinc-400">
+                <span class="min-w-0 flex-1">{{ __('Columns') }}</span>
+                <button
+                    type="button"
+                    wire:click="toggleAllColumns"
+                    class="-me-0.5 cursor-pointer rounded p-0.5 outline-sky-600 hover:bg-zinc-200 focus-visible:outline-2 dark:hover:bg-zinc-600"
+                    aria-label="{{ $allColumnsVisible ? __('Hide all columns') : __('Show all columns') }}"
+                >
+                    <flux:icon :name="$allColumnsVisible ? 'eye' : 'eye-slash'" class="size-4" />
+                </button>
+            </div>
 
             <div wire:sort="reorderColumn">
                 @foreach ($livewire->orderedColumns as $column)
