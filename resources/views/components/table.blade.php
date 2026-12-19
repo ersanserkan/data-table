@@ -172,7 +172,19 @@
                                 </flux:button>
                             @endif
 
-                            @if ($table->exportName !== null && $table->exportsSelectedInline)
+                            @if ($table->exportName !== null && $table->exportsSelectedInline && $table->hasExportFormatMenu())
+                                <flux:dropdown>
+                                    <flux:button variant="filled" size="xs" icon="arrow-down-tray" icon:variant="micro">
+                                        {{ __('Export selected') }}
+                                    </flux:button>
+
+                                    <flux:menu class="min-w-[11rem]">
+                                        @foreach ($table->exportFormats as $format)
+                                            <flux:menu.item wire:key="export-selected-inline-{{ $format->key }}" wire:click="exportSelected({{ Js::from($format->key) }})">{{ $format->label }}</flux:menu.item>
+                                        @endforeach
+                                    </flux:menu>
+                                </flux:dropdown>
+                            @elseif ($table->exportName !== null && $table->exportsSelectedInline)
                                 <flux:button variant="filled" size="xs" icon="arrow-down-tray" icon:variant="micro" wire:click="exportSelected">
                                     {{ __('Export selected') }}
                                 </flux:button>
@@ -207,9 +219,17 @@
                                                 <flux:menu.separator />
                                             @endif
 
-                                            <flux:menu.item icon:variant="outline" icon="arrow-down-tray" wire:click="exportSelected">
-                                                {{ __('Export selected') }}
-                                            </flux:menu.item>
+                                            @if ($table->hasExportFormatMenu())
+                                                <flux:menu.submenu icon:variant="outline" icon="arrow-down-tray" :heading="__('Export selected')">
+                                                    @foreach ($table->exportFormats as $format)
+                                                        <flux:menu.item wire:key="export-selected-{{ $format->key }}" wire:click="exportSelected({{ Js::from($format->key) }})">{{ $format->label }}</flux:menu.item>
+                                                    @endforeach
+                                                </flux:menu.submenu>
+                                            @else
+                                                <flux:menu.item icon:variant="outline" icon="arrow-down-tray" wire:click="exportSelected">
+                                                    {{ __('Export selected') }}
+                                                </flux:menu.item>
+                                            @endif
                                         @endif
 
                                         {{-- While deleted records are shown, the selected ones among them can be restored or deleted for good. --}}
@@ -996,9 +1016,17 @@
                                 <flux:menu.separator />
                             @endif
 
-                            <flux:menu.item icon:variant="outline" icon="arrow-down-tray" wire:click="exportSelected">
-                                {{ __('Export selected') }}
-                            </flux:menu.item>
+                            @if ($table->hasExportFormatMenu())
+                                <flux:menu.submenu icon:variant="outline" icon="arrow-down-tray" :heading="__('Export selected')">
+                                    @foreach ($table->exportFormats as $format)
+                                        <flux:menu.item wire:key="export-selected-narrow-{{ $format->key }}" wire:click="exportSelected({{ Js::from($format->key) }})">{{ $format->label }}</flux:menu.item>
+                                    @endforeach
+                                </flux:menu.submenu>
+                            @else
+                                <flux:menu.item icon:variant="outline" icon="arrow-down-tray" wire:click="exportSelected">
+                                    {{ __('Export selected') }}
+                                </flux:menu.item>
+                            @endif
                         @endif
 
                         @if ($showsTrash)

@@ -53,6 +53,7 @@
     "Expand all groups": "Tüm grupları genişlet",
     "Export :count results": ":count sonucu dışa aktar",
     "Export :count results as CSV": ":count sonucu CSV olarak dışa aktar",
+    "Export :count results as :format": ":count sonucu :format olarak dışa aktar",
     "Export selected": "Seçilenleri dışa aktar",
     "Field": "Alan",
     "Filter...": "Filtrele...",

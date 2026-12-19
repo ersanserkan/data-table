@@ -1637,47 +1637,49 @@ trait WithDataTable
     }
 
     /**
-     * Download every record matching the search, filters and switches as a CSV file,
-     * or as the file the callback of `exportable(using:)` builds.
+     * Download every record matching the search, filters and switches in the export format with
+     * the given key, or in the table's first format: the CSV file unless `exportable()` set others.
      */
-    public function export(): ?Response
+    public function export(?string $format = null): ?Response
     {
-        return $this->streamExport($this->filteredQuery());
+        return $this->streamExport($this->filteredQuery(), $format);
     }
 
     /**
-     * Download the selected records as a CSV file, or as the file the callback of `exportable(using:)` builds.
+     * Download the selected records in the export format with the given key, or in the table's first format.
      */
-    public function exportSelected(): ?Response
+    public function exportSelected(?string $format = null): ?Response
     {
         if (! $this->dataTable->isSelectable) {
             return null;
         }
 
-        return $this->streamExport($this->selectedQuery());
+        return $this->streamExport($this->selectedQuery(), $format);
     }
 
     /**
-     * Download the records of a query: with the callback of `exportable(using:)` when the table has one,
-     * in the current sort order and with the exported columns, otherwise as a CSV file.
+     * Download the records of a query in an export format of the table: the CSV file, or the file the
+     * format's callback builds from the query in the current sort order and the exported columns.
+     * A key the table has no format for downloads nothing.
      *
      * @param  Builder<covariant Model>  $query
      */
-    protected function streamExport(Builder $query): ?Response
+    protected function streamExport(Builder $query, ?string $formatKey = null): ?Response
     {
         $table = $this->dataTable;
+        $format = $table->exportFormat($formatKey);
 
-        if ($table->exportName === null) {
+        if ($table->exportName === null || $format === null) {
             return null;
         }
 
-        if (! $table->exportsWithCallback()) {
+        if ($format->isCsv()) {
             return $this->streamCsv($query);
         }
 
         $this->applyOrder($query);
 
-        return $table->exportWithCallback(
+        return $format->download(
             $query,
             $table->exportColumns($this->visibleColumns),
             $table->exportName.'-'.now()->toDateString(),

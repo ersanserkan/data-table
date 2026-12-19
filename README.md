@@ -522,6 +522,27 @@ The callback gets three arguments and returns the response to download: a `Strea
 
 The buttons then say "Export 198 results" without naming a format, and `name`, `visible` and `inlineSelected` work as before. Livewire sends a download as part of its response, so the whole file is held in memory: the same limit of tens of thousands of rows applies.
 
+### Several formats
+
+`formats` lets the user pick the file, e.g. the CSV file or an Excel file. The export button then opens a menu of the formats in the given order, and so does "Export selected":
+
+```php
+use ErsanSerkan\DataTable\ExportFormat;
+
+->exportable(formats: [
+    ExportFormat::csv(),
+    ExportFormat::make('xlsx', fn (Builder $query, array $columns, string $fileName): Response => ...)->label('Excel'),
+    ExportFormat::make('pdf', $this->exportPdf(...))
+        ->visible(fn () => auth()->user()->can('exportPdf', Product::class)),
+])
+```
+
+- `ExportFormat::csv()` is the package's own CSV file. Leave it out to offer only your own formats.
+- `ExportFormat::make()` takes a key and a callback that gets the same three arguments as `using`. The menu shows the key in capitals, `PDF`, until `label()` sets another.
+- `visible()` leaves a format out for some users. With only one format left the button downloads it without a menu and names it: "Export 198 results as Excel". With none left there is no export.
+
+The key picks the format from Livewire too: `wire:click="export('xlsx')"` and `wire:click="exportSelected('xlsx')"`. Without a key they download the first format. `formats` and `using` cannot be combined: make the callback an `ExportFormat`.
+
 ## Pagination
 
 Tables are paginated, with page sizes of 50, 100 and 250. Change them with `perPageOptions([25, 50])`.

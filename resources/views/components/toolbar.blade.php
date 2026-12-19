@@ -297,20 +297,47 @@
         @endif
 
         @if ($table->exportName !== null)
-            @php($exportLabel = $table->exportsWithCallback()
-                ? __('Export :count results', ['count' => $livewire->records->total()])
-                : __('Export :count results as CSV', ['count' => $livewire->records->total()]))
+            @php($exportFormat = $table->exportFormat())
+            @php($exportCount = $livewire->records->total())
+            {{-- With a menu of formats the button names none; a single format is named, unless exportable(using:) gave it no name. --}}
+            @php($exportLabel = match (true) {
+                $table->hasExportFormatMenu() || $exportFormat->label === null => __('Export :count results', ['count' => $exportCount]),
+                $exportFormat->isCsv() && $exportFormat->label === 'CSV' => __('Export :count results as CSV', ['count' => $exportCount]),
+                default => __('Export :count results as :format', ['count' => $exportCount, 'format' => $exportFormat->label]),
+            })
 
-            <flux:button
-                icon:variant="outline"
-                size="sm"
-                variant="ghost"
-                icon="arrow-down-tray"
-                class="!rounded-[10px] max-sm:hidden"
-                wire:click="export"
-                aria-label="{{ $exportLabel }}"
-                title="{{ $exportLabel }}"
-            />
+            @if ($table->hasExportFormatMenu())
+                <flux:dropdown align="end" class="max-sm:hidden">
+                    <flux:button
+                        icon:variant="outline"
+                        size="sm"
+                        variant="ghost"
+                        icon="arrow-down-tray"
+                        class="!rounded-[10px]"
+                        aria-label="{{ $exportLabel }}"
+                        title="{{ $exportLabel }}"
+                    />
+
+                    <flux:menu class="min-w-[11rem]">
+                        <flux:menu.heading>{{ $exportLabel }}</flux:menu.heading>
+
+                        @foreach ($table->exportFormats as $format)
+                            <flux:menu.item wire:key="export-{{ $format->key }}" wire:click="export({{ Js::from($format->key) }})">{{ $format->label }}</flux:menu.item>
+                        @endforeach
+                    </flux:menu>
+                </flux:dropdown>
+            @else
+                <flux:button
+                    icon:variant="outline"
+                    size="sm"
+                    variant="ghost"
+                    icon="arrow-down-tray"
+                    class="!rounded-[10px] max-sm:hidden"
+                    wire:click="export"
+                    aria-label="{{ $exportLabel }}"
+                    title="{{ $exportLabel }}"
+                />
+            @endif
         @endif
 
         <flux:dropdown align="end">
@@ -623,7 +650,13 @@
                         <flux:menu.separator />
                     @endif
 
-                    @if ($table->exportName !== null)
+                    @if ($table->exportName !== null && $table->hasExportFormatMenu())
+                        <flux:menu.submenu icon="arrow-down-tray" icon:variant="outline" :heading="$exportLabel">
+                            @foreach ($table->exportFormats as $format)
+                                <flux:menu.item wire:key="export-narrow-{{ $format->key }}" wire:click="export({{ Js::from($format->key) }})">{{ $format->label }}</flux:menu.item>
+                            @endforeach
+                        </flux:menu.submenu>
+                    @elseif ($table->exportName !== null)
                         <flux:menu.item icon="arrow-down-tray" icon:variant="outline" wire:click="export">{{ $exportLabel }}</flux:menu.item>
                     @endif
 

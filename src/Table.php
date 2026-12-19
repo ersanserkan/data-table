@@ -87,8 +87,8 @@ final class Table
 
     public bool $exportsSelectedInline = false;
 
-    /** @var (Closure(Builder<covariant Model>, list<Column>, string): Response)|null */
-    private ?Closure $exportUsing = null;
+    /** @var array<string, ExportFormat> */
+    public array $exportFormats = [];
 
     public bool $hasViewCounts = false;
 
@@ -552,44 +552,84 @@ final class Table
      * Let the user download the records as a CSV file named after the table, or after the given name.
      * The callback can limit this to some users, e.g. with a permission check. With `inlineSelected`
      * "Export selected" is a button on the bulk actions bar instead of an item in its "More actions" menu.
-     * With `using` the callback builds the download instead of the CSV file, e.g. an Excel file: it gets
-     * the query of the exported records in the table's order, the exported columns and the file name
-     * without an extension, and returns the response to download: a StreamedResponse or a
-     * BinaryFileResponse, which are what Livewire downloads.
+     * With `formats` the user picks the file from a menu, in the given order, e.g. the CSV file and an
+     * Excel file: see `ExportFormat`. With `using` the callback builds the download instead of the CSV
+     * file, as one format that the buttons do not name; it cannot be combined with `formats`.
      *
      * @param  (Closure(): bool)|null  $visible
+     * @param  list<ExportFormat>|null  $formats
      * @param  (Closure(Builder<covariant Model>, list<Column>, string): Response)|null  $using
      */
-    public function exportable(?string $name = null, ?Closure $visible = null, ?bool $inlineSelected = null, ?Closure $using = null): self
-    {
-        $this->exportName = $visible === null || $visible() ? $name ?? $this->key : null;
+    public function exportable(
+        ?string $name = null,
+        ?Closure $visible = null,
+        ?bool $inlineSelected = null,
+        ?Closure $using = null,
+        ?array $formats = null,
+    ): self {
+        if ($formats !== null && $using !== null) {
+            throw new LogicException('Pass either the export formats or one callback to exportable(), not both: make the callback an ExportFormat.');
+        }
+
+        if ($formats !== null) {
+            $this->exportFormats = collect($formats)->filter(fn (ExportFormat $format): bool => $format->isVisible())->keyBy('key')->all();
+        } elseif ($using !== null) {
+            $this->exportFormats = ['file' => ExportFormat::unnamed($using)];
+        } elseif ($this->exportFormats === []) {
+            $this->exportFormats = ['csv' => ExportFormat::csv()];
+        }
+
+        $isVisible = ($visible === null || $visible()) && $this->exportFormats !== [];
+
+        $this->exportName = $isVisible ? $name ?? $this->key : null;
         $this->exportsSelectedInline = $inlineSelected ?? $this->exportsSelectedInline;
-        $this->exportUsing = $using ?? $this->exportUsing;
 
         return $this;
     }
 
     /**
+     * Get the export format with the given key, or the first one when no key is given.
+     */
+    public function exportFormat(?string $key = null): ?ExportFormat
+    {
+        return $key === null ? array_values($this->exportFormats)[0] ?? null : $this->exportFormats[$key] ?? null;
+    }
+
+    /**
+     * Whether the user picks the exported file from a menu of formats.
+     */
+    public function hasExportFormatMenu(): bool
+    {
+        return count($this->exportFormats) > 1;
+    }
+
+    /**
      * Whether a callback of `exportable(using:)` builds the download instead of the CSV file.
+     *
+     * @deprecated since 1.12.0, use `exportFormat()?->isCsv()` instead.
      */
     public function exportsWithCallback(): bool
     {
-        return $this->exportUsing !== null;
+        return $this->exportFormat()?->isCsv() === false;
     }
 
     /**
      * Build the download with the callback of `exportable(using:)`.
+     *
+     * @deprecated since 1.12.0, use `exportFormat()->download()` instead.
      *
      * @param  Builder<covariant Model>  $query
      * @param  list<Column>  $columns
      */
     public function exportWithCallback(Builder $query, array $columns, string $fileName): Response
     {
-        if ($this->exportUsing === null) {
+        $format = $this->exportFormat();
+
+        if ($format === null || $format->isCsv()) {
             throw new LogicException('The table has no export callback: pass one with exportable(using: ...).');
         }
 
-        return ($this->exportUsing)($query, $columns, $fileName);
+        return $format->download($query, $columns, $fileName);
     }
 
     /**

@@ -6,6 +6,15 @@ From 1.0 on the package follows [semantic versioning](https://semver.org): a pat
 
 ## Unreleased
 
+### Added
+
+- `exportable(formats: [...])` lets the user pick the downloaded file from a menu, e.g. the CSV file or an Excel file. `ExportFormat::csv()` is the package's own CSV file, and `ExportFormat::make($key, $callback)` a format built by a callback like the one of `exportable(using:)`, with `label()` and `visible()`. The export button and "Export selected" open a menu of the formats; with a single format they download it and the toolbar button names it: "Export :count results as :format".
+- `export()` and `exportSelected()` take the key of the format to download, and download the first format without one.
+
+### Deprecated
+
+- `Table::exportsWithCallback()` and `Table::exportWithCallback()`: use `exportFormat()?->isCsv()` and `exportFormat()->download()`.
+
 ## 1.11.0 - 2026-12-19
 
 ### Added
