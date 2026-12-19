@@ -6,6 +6,8 @@ From 1.0 on the package follows [semantic versioning](https://semver.org): a pat
 
 ## Unreleased
 
+## 1.13.1 - 2026-12-20
+
 ### Fixed
 
 - Deleting a view selects the "All" tab, instead of leaving the view tabs with none selected.
