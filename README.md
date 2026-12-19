@@ -323,7 +323,7 @@ With two or more filters applied, the user can switch between **Match all** and 
 
 - A **sort** orders by the column with its key, or by `column()`. `relation('category', 'name')` sorts by an attribute of a related record, for `belongsTo` and `hasOne` relationships, and `using(fn (Builder $query, string $direction) => ...)` lets you order the query yourself.
 - A **toggle** is an on/off switch that narrows the query while it is on.
-- A **group** puts the records under headings, each with the number of results in it. `label()` names the group in the menu and `title()` computes a heading from one of its records. Use `defaultGroup('status')` to start grouped. Groups order by the column itself, or by a related record's attribute with `orderByRelation('category', 'name')`. Only real database columns can be grouped by.
+- A **group** puts the records under headings, each with the number of results in it. `label()` names the group in the menu and `title()` computes a heading from one of its records. Use `defaultGroup('status')` to start grouped. Groups order by the column itself, or by a related record's attribute with `orderByRelation('category', 'name')`. Only real database columns can be grouped by. Each heading folds its group, and on a table that can select rows it has a checkbox that selects every result of the group, also those on other pages. A button before the primary column's heading, and another beside "Group by" in the menu, fold or open every group at once.
 
 The rows are as tall as `defaultDensity()` says — compact, default or comfortable. `density()` lets users choose between the three in the display menu, and saves their choice with a view.
 
