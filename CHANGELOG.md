@@ -6,6 +6,15 @@ From 1.0 on the package follows [semantic versioning](https://semver.org): a pat
 
 ## Unreleased
 
+### Added
+
+- `color('green')` on an inline row action fills its button with that Flux colour, and `showLabel()` writes the action's label beside the icon. Such a button is always shown, not only while the row is hovered, and the actions column widens to fit it. An inline `danger()` action with `showLabel()` and no colour gets a red button. In the menu `color()` is ignored.
+- Without `color()` or `showLabel()` a row action looks as before: an inline `danger()` action stays a plain icon button that appears on hover.
+
+### Upgrading
+
+- To use `color()` or `showLabel()`, rebuild your assets: `data-table.css` has a new rule that hides the plain icon buttons beside an always shown one.
+
 ## 1.13.3 - 2026-12-21
 
 ### Changed

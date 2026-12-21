@@ -6,3 +6,25 @@
 [x-cloak] {
     display: none !important;
 }
+
+/* A row's plain icon buttons beside a coloured or labelled one, which is always shown: they appear while the row is hovered, focused or has its menu open, and always on touch screens. */
+[data-reveals-on-row-hover] {
+    opacity: 0;
+}
+
+@media (hover: hover) {
+    .group:hover [data-reveals-on-row-hover] {
+        opacity: 1;
+    }
+}
+
+td:focus-within [data-reveals-on-row-hover],
+td:has([data-open]) [data-reveals-on-row-hover] {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    [data-reveals-on-row-hover] {
+        opacity: 1;
+    }
+}

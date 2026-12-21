@@ -17,6 +17,11 @@ final class RowAction
 
     public bool $hasSeparatorBefore = false;
 
+    /** The Flux colour of the inline button, e.g. "green" or "red". */
+    public ?string $color = null;
+
+    public bool $showsLabel = false;
+
     public ?string $confirmTitle = null;
 
     public ?string $confirmMessage = null;
@@ -78,6 +83,49 @@ final class RowAction
         $this->isInline = true;
 
         return $this;
+    }
+
+    /**
+     * Fill the inline button with a Flux colour, such as green, red, amber, blue or zinc. The
+     * button is then always shown, not only while the row is hovered. Ignored in the menu.
+     */
+    public function color(string $color): self
+    {
+        $this->color = $color;
+
+        return $this;
+    }
+
+    /**
+     * Write the label beside the icon of the inline button. The button is then always shown,
+     * not only while the row is hovered.
+     */
+    public function showLabel(): self
+    {
+        $this->showsLabel = true;
+
+        return $this;
+    }
+
+    /**
+     * Whether the inline button has a colour or a label, which keeps it shown on every row.
+     */
+    public function hasProminentButton(): bool
+    {
+        return $this->color !== null || $this->showsLabel;
+    }
+
+    /**
+     * The Flux variant of the inline button. A plain icon button stays a ghost button, also for
+     * a dangerous action, so that only a colour or a label changes how an action looks.
+     */
+    public function inlineVariant(): string
+    {
+        return match (true) {
+            $this->color !== null => 'primary',
+            $this->isDanger && $this->showsLabel => 'danger',
+            default => 'ghost',
+        };
     }
 
     /**

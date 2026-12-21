@@ -32,6 +32,8 @@
     $hasCriteria = $livewire->search !== '' || $livewire->activeFilters !== [];
     $inlineActions = array_filter($table->bulkActions, fn ($action) => $action->isInline);
     $menuActions = array_filter($table->bulkActions, fn ($action) => ! $action->isInline);
+    // Coloured or labelled row buttons widen the actions column to fit them.
+    $actionsCellWidth = collect($table->rowActions)->contains(fn ($action) => $action->isInline && $action->hasProminentButton()) ? 'w-px whitespace-nowrap' : 'w-10';
     // The cells every row has besides its visible columns: the primary one, the actions and the checkbox.
     $fixedCells = $table->isSelectable ? 3 : 2;
     $primaryOffset = $table->isSelectable ? 'sm:left-10' : 'sm:left-0';
@@ -348,7 +350,7 @@
                         </th>
                     @endforeach
 
-                    <th class="{{ $headerCell }} sticky right-0 z-30 w-10">
+                    <th class="{{ $headerCell }} sticky right-0 z-30 {{ $actionsCellWidth }}">
                         <span class="sr-only">{{ __('Actions') }}</span>
 
                         @if ($table->isSelectable)
@@ -671,14 +673,20 @@
                             </td>
                         @endforeach
 
-                        <td class="{{ $bodyCell }} sticky right-0 z-[5] w-10 bg-inherit !px-1.5">
+                        <td class="{{ $bodyCell }} sticky right-0 z-[5] {{ $actionsCellWidth }} bg-inherit !px-1.5">
                             @php($rowActions = $isTrashed ? [] : array_filter($table->rowActions, fn ($action) => $action->isVisibleFor($record)))
                             @php($rowMenuActions = array_filter($rowActions, fn ($action) => ! $action->isInline))
+                            {{-- A coloured or labelled button is always shown, so then each plain icon button hides on its own (see data-table.css). --}}
+                            @php($hasProminentButtons = collect($rowActions)->contains(fn ($action) => $action->isInline && $action->hasProminentButton()))
 
                             {{-- Shown while the row is hovered, focused or has its menu open, and always on touch screens. --}}
-                            <div class="flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[data-open]]:opacity-100 [@media(hover:none)]:opacity-100">
+                            <div @class([
+                                'flex items-center justify-end gap-1' => $hasProminentButtons,
+                                'flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[data-open]]:opacity-100 [@media(hover:none)]:opacity-100' => ! $hasProminentButtons,
+                            ])>
                                 @if ($table->recordAction && ! $isTrashed)
                                     <flux:button
+                                        :data-reveals-on-row-hover="$hasProminentButtons"
                                         icon:variant="outline"
                                         variant="ghost"
                                         size="xs"
@@ -691,8 +699,10 @@
                                 @foreach (array_filter($rowActions, fn ($action) => $action->isInline) as $action)
                                     <flux:button
                                         wire:key="row-{{ $recordKey }}-{{ $action->key }}"
+                                        :data-reveals-on-row-hover="$hasProminentButtons && ! $action->hasProminentButton()"
                                         icon:variant="outline"
-                                        variant="ghost"
+                                        :variant="$action->inlineVariant()"
+                                        :color="$action->color"
                                         size="xs"
                                         :icon="$action->icon ?? 'bolt'"
                                         :href="$action->urlFor($record)"
@@ -702,13 +712,13 @@
                                         data-record-title="{{ $recordTitle }}"
                                         data-confirm-title="{{ $action->confirmTitle }}"
                                         data-confirm-message="{{ $action->confirmMessage }}"
-                                    data-form="{{ $action->hasForm() ? '1' : '' }}"
+                                        data-form="{{ $action->hasForm() ? '1' : '' }}"
                                         x-on:click="runAction($el)"
-                                    />
+                                    >{{ $action->showsLabel ? $action->label : '' }}</flux:button>
                                 @endforeach
 
                                 @if ($rowMenuActions !== [])
-                                    <flux:dropdown align="end">
+                                    <flux:dropdown align="end" :data-reveals-on-row-hover="$hasProminentButtons">
                                         <flux:button
                                             icon:variant="outline"
                                             variant="ghost"

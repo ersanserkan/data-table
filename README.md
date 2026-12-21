@@ -390,6 +390,29 @@ Actions for a single record, in the menu at the end of its row:
 
 A string returned by `action()` is shown as a toast. `url()` links somewhere instead of running an action, `inline()` shows the action as an icon button in the row, and `visible()` receives the record: an action that is not visible for a record cannot be run on it from the browser either.
 
+### Inline buttons
+
+An inline action is an icon button that appears while the row is hovered. Give it a colour or its label to make it stand out:
+
+```php
+RowAction::make('complete')
+    ->label(__('Complete'))
+    ->icon('check')
+    ->inline()
+    ->color('green')
+    ->showLabel(),
+RowAction::make('cancel')
+    ->label(__('Cancel'))
+    ->icon('x-mark')
+    ->inline()
+    ->danger()
+    ->showLabel(),
+```
+
+`color()` takes a Flux colour name (`green`, `red`, `amber`, `blue`, `zinc`...) and fills the button with it. `showLabel()` writes the label beside the icon. A button with either one is shown on every row without hovering, and the actions column widens to fit it; the plain icon buttons beside it still appear on hover. An inline `danger()` action with `showLabel()` and no colour gets a red button, while one with neither keeps the plain icon button it had before 1.14.
+
+`color()` only applies to inline buttons: in the menu at the end of the row it is ignored, because a Flux menu item has no colour of its own.
+
 ### Rows that open
 
 ```php
