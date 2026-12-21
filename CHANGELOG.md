@@ -6,6 +6,8 @@ From 1.0 on the package follows [semantic versioning](https://semver.org): a pat
 
 ## Unreleased
 
+## 1.14.1 - 2026-12-21
+
 ### Fixed
 
 - On a touch screen, swiping across the view tabs or the views menu scrolls them again instead of dragging a view. A view is now dragged after holding it for 200 ms. With a mouse, dragging starts at once as before.
