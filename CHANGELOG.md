@@ -6,6 +6,10 @@ From 1.0 on the package follows [semantic versioning](https://semver.org): a pat
 
 ## Unreleased
 
+### Changed
+
+- A long record title wraps onto more lines in its column, instead of being cut off with "...".
+
 ## 1.13.2 - 2026-12-20
 
 ### Changed

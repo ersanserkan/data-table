@@ -478,16 +478,16 @@
                                 @if ($recordUrl)
                                     <a
                                         href="{{ $recordUrl }}"
-                                        class="max-w-72 truncate rounded font-semibold outline-offset-2 outline-sky-600 hover:underline focus-visible:outline-2"
+                                        class="max-w-72 rounded font-semibold whitespace-normal outline-offset-2 outline-sky-600 hover:underline focus-visible:outline-2"
                                     >{{ $recordTitle }}</a>
                                 @elseif ($table->recordAction)
                                     <button
                                         type="button"
                                         wire:click="{{ $table->recordAction }}({{ Js::from($recordKey) }})"
-                                        class="max-w-72 cursor-pointer truncate rounded text-left font-semibold outline-offset-2 outline-sky-600 hover:underline focus-visible:outline-2"
+                                        class="max-w-72 cursor-pointer rounded text-left whitespace-normal font-semibold outline-offset-2 outline-sky-600 hover:underline focus-visible:outline-2"
                                     >{{ $recordTitle }}</button>
                                 @else
-                                    <span class="max-w-72 truncate font-semibold">{{ $recordTitle }}</span>
+                                    <span class="max-w-72 font-semibold whitespace-normal">{{ $recordTitle }}</span>
                                 @endif
 
                                 @if ($isTrashed)
