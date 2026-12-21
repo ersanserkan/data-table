@@ -66,7 +66,7 @@
                 A view is its name with its count beside it as a plain, fainter number. The selected one
                 is a soft grey pill with darker text, instead of Flux's line under the tab.
             --}}
-            <flux:tabs scrollable scrollable:fade scrollable:scrollbar="hide" aria-label="{{ __('Views') }}" wire:sort="reorderView" class="h-9! items-center gap-0.5! border-b-0!">
+            <flux:tabs scrollable scrollable:fade scrollable:scrollbar="hide" aria-label="{{ __('Views') }}" wire:sort="reorderView" wire:sort:config="{ delay: 200, delayOnTouchOnly: true }" class="h-9! items-center gap-0.5! border-b-0!">
                 @foreach ($viewLabels as $viewKey => $viewLabel)
                     <flux:tab
                         :name="'view-tab-'.$viewKey"
@@ -170,7 +170,7 @@
             </flux:button>
         <flux:menu class="min-w-[14rem]">
 
-        <flux:menu.radio.group wire:sort="reorderView">
+        <flux:menu.radio.group wire:sort="reorderView" wire:sort:config="{ delay: 200, delayOnTouchOnly: true }">
             @foreach ($viewLabels as $viewKey => $viewLabel)
                 @php($isCurrentView = $view === (string) $viewKey)
 
