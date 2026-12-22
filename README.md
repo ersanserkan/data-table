@@ -30,6 +30,7 @@ protected function table(): Table
 - Flux and Flux Pro 2.22+. Flux Pro is a paid product of [Flux](https://fluxui.dev), and every app that uses this package needs a licence of its own.
 - Tailwind CSS 4
 - The `intl` PHP extension, for `money()` and `number()` columns
+- The `pdo_sqlite` PHP extension, only for tables of [given rows](#rows-instead-of-a-query)
 
 Saved views belong to the signed-in user, so the table expects an authenticated user. They are tied to the user model of your `users` auth provider, whatever its table is called and whether its key is a number, a UUID or a ULID.
 
@@ -326,6 +327,45 @@ With two or more filters applied, the user can switch between **Match all** and 
 - A **group** puts the records under headings, each with the number of results in it. `label()` names the group in the menu and `title()` computes a heading from one of its records. Use `defaultGroup('status')` to start grouped. Groups order by the column itself, or by a related record's attribute with `orderByRelation('category', 'name')`. Only real database columns can be grouped by. Each heading folds its group, and on a table that can select rows it has a checkbox that selects every result of the group, also those on other pages. A button before the primary column's heading, and another beside "Group by" in the menu, fold or open every group at once.
 
 The rows are as tall as `defaultDensity()` says — compact, default or comfortable. `density()` lets users choose between the three in the display menu, and saves their choice with a view.
+
+## Rows instead of a query
+
+A table can also show data that is not in your database, such as the answer of an API or the lines of a file. Pass the rows where the query goes: an array, a collection, or a closure that returns one.
+
+```php
+Table::make('orders', [
+    ['id' => 1, 'customer' => 'Ayşe', 'total' => 12.5],
+    ['id' => 2, 'customer' => 'Çınar', 'total' => 40],
+])
+
+Table::make('orders', fn () => Cache::remember('orders', 60, fn () => Http::get('https://example.com/orders')->json()), recordKey: 'code')
+```
+
+Each row is an array or an object. Every row needs a key of its own that stays the same between requests, because selections and actions find the row by it. That is `id`, or the column you name with `recordKey`.
+
+Search, filters, sorts, groups, summaries, saved views, the export and selections work as they do with a query. Without a sort the rows keep the order you give them in. Your callbacks receive each row as a record, `$record->customer` or `$record['customer']`, and `Builder` callbacks such as `searchUsing()`, `Toggle` and bulk actions receive a query for the rows. Type the record as `Model` if you type it. A nested array stays an array.
+
+The rows are read once in every request and held in an SQLite database in memory, so this suits data that fits in memory: thousands of rows, not hundreds of thousands. A closure is read when the table first needs its rows, so with `lazy()` the page does not wait for it. Cache a slow source yourself, as above.
+
+### Changing rows
+
+The table cannot save a row, because it does not know where the row came from. Write the change to its source yourself:
+
+```php
+Column::make('total')->editable(rules: ['required', 'numeric'], using: fn (Model $record, mixed $value) => $api->update($record->code, ['total' => $value])),
+
+BulkAction::make('cancel')->action(function (Builder $query) use ($api): string {
+    $api->cancel($query->pluck('code')->all());
+
+    return __('Orders cancelled');
+}),
+```
+
+After an edit or an action the table calls `table()` again to read the rows anew, so clear your cache in the callback when you keep one. Writing through the query or the record, such as `$query->update()`, throws an exception instead of losing the change.
+
+### What needs a query
+
+These throw an exception that says what to do instead: `relation()` on filters and sorts, `orderByRelation()` on groups, a dotted name in `searchable()`, `withTrash()`, and `editable()` without `using`. For a related value, give the rows a column that holds it, such as `category_name`.
 
 ## Header actions
 

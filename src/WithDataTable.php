@@ -1436,6 +1436,8 @@ trait WithDataTable
         // The table's own actions leave the trash alone; it has its own actions.
         $message = $action->run($this->selectedQuery(), $data);
 
+        $this->reloadRows();
+
         unset($this->records);
 
         $this->forgetViewCounts();
@@ -1462,6 +1464,8 @@ trait WithDataTable
         }
 
         $message = $action->run();
+
+        $this->reloadRows();
 
         unset($this->records, $this->summaries, $this->groupCounts, $this->deferredTotals);
 
@@ -1505,11 +1509,14 @@ trait WithDataTable
 
         $message = $action->run($record, $data);
 
+        $this->reloadRows();
+
         unset($this->records);
 
         $this->forgetViewCounts();
 
-        if (! $record->exists) {
+        // A given row that was deleted does not know so itself: it is no longer among the rows.
+        if (! $record->exists || ($this->dataTable->hasRows() && $this->dataTable->query()->whereKey($recordKey)->doesntExist())) {
             $this->selected = array_values(array_diff($this->selectedKeys(), [$recordKey]));
         }
 
@@ -1559,6 +1566,8 @@ trait WithDataTable
 
             $done ? $undone++ : $skipped++;
         }
+
+        $this->reloadRows();
 
         unset($this->records, $this->summaries, $this->groupCounts, $this->deferredTotals);
 
@@ -1786,6 +1795,8 @@ trait WithDataTable
 
         $column->save($record, $value);
 
+        $this->reloadRows();
+
         // The list stays where it is: the edited row is redrawn in place, with fresh summaries and counts.
         unset($this->records, $this->summaries, $this->groupCounts, $this->deferredTotals);
 
@@ -1793,7 +1804,10 @@ trait WithDataTable
 
         $this->forgetViewCounts();
 
-        $after = $column->editValue($record->refresh());
+        $record = $this->dataTable->hasRows()
+            ? $this->dataTable->query()->whereKey($recordKey)->first() ?? $record
+            : $record->refresh();
+        $after = $column->editValue($record);
 
         if ($column->showsEditToast) {
             Flux::toast(__(':column updated', ['column' => $column->label]), duration: 8000, action: $this->offerUndo([
@@ -1848,7 +1862,22 @@ trait WithDataTable
 
             // What a record held is only remembered for the first thousand, the most that can be undone.
             if ($updated <= 1000) {
-                $changes[(string) $record->getKey()] = ['before' => $before, 'after' => $column->editValue($record->refresh())];
+                $changes[(string) $record->getKey()] = [
+                    'before' => $before,
+                    'after' => $this->dataTable->hasRows() ? '' : $column->editValue($record->refresh()),
+                ];
+            }
+        }
+
+        // Given rows are read again once for all of them, to see what each one holds now.
+        if ($this->dataTable->hasRows()) {
+            $this->reloadRows();
+
+            $edited = $this->dataTable->query()->whereKey(array_map(strval(...), array_keys($changes)))->get()->keyBy(fn (Model $record): string => (string) $record->getKey());
+            $changes = array_intersect_key($changes, $edited->all());
+
+            foreach ($changes as $recordKey => $change) {
+                $changes[$recordKey]['after'] = $column->editValue($edited[$recordKey]);
             }
         }
 
@@ -1926,6 +1955,17 @@ trait WithDataTable
         }
 
         return $query;
+    }
+
+    /**
+     * Describe the table again after a change, so that given rows are read again from their source.
+     * A query always reads the records as they are now.
+     */
+    protected function reloadRows(): void
+    {
+        if ($this->dataTable->hasRows()) {
+            unset($this->dataTable);
+        }
     }
 
     /**

@@ -35,6 +35,9 @@
         "pestphp/pest": "^4.0|^5.0",
         "pestphp/pest-plugin-laravel": "^4.0|^5.0"
     },
+    "suggest": {
+        "ext-pdo_sqlite": "Needed for tables that show given rows instead of a query."
+    },
     "autoload": {
         "psr-4": {
             "ErsanSerkan\\DataTable\\": "src/"

@@ -63,6 +63,11 @@ final class Group
         return $this;
     }
 
+    public function usesRelation(): bool
+    {
+        return $this->orderRelation !== null;
+    }
+
     /**
      * Order a query so that the records of a group sit together.
      *

@@ -68,6 +68,11 @@ final class Sort
         return $this;
     }
 
+    public function usesRelation(): bool
+    {
+        return $this->relation !== null && $this->orderUsing === null;
+    }
+
     /**
      * Order the query yourself. The callback receives the query and the direction, "asc" or "desc".
      *

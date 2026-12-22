@@ -5,6 +5,7 @@ namespace ErsanSerkan\DataTable;
 use BackedEnum;
 use Closure;
 use DateTimeInterface;
+use ErsanSerkan\DataTable\Rows\Row;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Number;
@@ -194,6 +195,11 @@ final class Column
         return $this->format(function (Model $record) use ($format): ?string {
             $value = $record->getAttribute($this->key);
 
+            // Given rows often hold their dates as text, e.g. those of a JSON API.
+            if ($record instanceof Row) {
+                $value = Row::toDate($value);
+            }
+
             return $value instanceof DateTimeInterface ? self::formatDate($value, $format) : null;
         });
     }
@@ -354,6 +360,14 @@ final class Column
             is_scalar($value) => (string) $value,
             default => '',
         };
+    }
+
+    /**
+     * Whether an edited value is saved by the callback of `editable(using:)`.
+     */
+    public function savesWithCallback(): bool
+    {
+        return $this->editUsing !== null;
     }
 
     /**

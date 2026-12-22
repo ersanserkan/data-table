@@ -3,6 +3,7 @@
 namespace ErsanSerkan\DataTable;
 
 use Closure;
+use ErsanSerkan\DataTable\Rows\RowSource;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
@@ -129,11 +130,11 @@ final class Table
     public string $searchPlaceholder = 'Search';
 
     /**
-     * @param  Builder<covariant Model>  $query
+     * @param  Builder<covariant Model>|RowSource  $source
      */
-    private function __construct(public readonly string $key, private readonly Builder $query)
+    private function __construct(public readonly string $key, private readonly Builder|RowSource $source)
     {
-        $this->primaryColumn = Column::make($query->getModel()->getKeyName());
+        $this->primaryColumn = Column::make($source instanceof RowSource ? $source->recordKey : $source->getModel()->getKeyName());
 
         // The app's configuration sets the defaults, and the table's own methods override them.
         $this->perPageOptions((array) config('data-table.per_page_options', $this->perPageOptions));
@@ -148,11 +149,50 @@ final class Table
     /**
      * Describe a table. The key identifies it when views are saved.
      *
-     * @param  Builder<covariant Model>  $query
+     * Its records come from a query, or from rows of your own: an array, a collection or a callback
+     * that returns one, each row an array or an object. Rows are told apart by their `id`, or by the
+     * column named with `recordKey`, which a query does not need.
+     *
+     * @param  Builder<covariant Model>|iterable<mixed>|(Closure(): mixed)  $query
      */
-    public static function make(string $key, Builder $query): self
+    public static function make(string $key, Builder|iterable|Closure $query, string $recordKey = 'id'): self
     {
-        return new self($key, $query);
+        return new self($key, $query instanceof Builder ? $query : new RowSource($query, $recordKey));
+    }
+
+    /**
+     * Whether the records are given rows instead of the results of a query.
+     */
+    public function hasRows(): bool
+    {
+        return $this->source instanceof RowSource;
+    }
+
+    /**
+     * Refuse a feature that only works with a query.
+     */
+    private function needsQuery(bool $isUsed, string $feature, string $instead): void
+    {
+        if ($isUsed && $this->hasRows()) {
+            throw new LogicException("{$feature} does not work in a table of given rows. {$instead}");
+        }
+    }
+
+    /**
+     * Get the columns the table reads from its records, for rows that may lack some or all of them.
+     *
+     * @return list<string>
+     */
+    private function columnNames(): array
+    {
+        return array_values(array_unique([
+            $this->primaryColumn->key,
+            ...array_map(strval(...), array_keys([...$this->columns, ...$this->exportOnlyColumns])),
+            ...array_values(array_map(fn (Filter $filter): string => $filter->column, $this->filters)),
+            ...array_values(array_map(fn (Sort $sort): string => $sort->column, $this->sorts)),
+            ...array_values(array_map(fn (Group $group): string => $group->column, $this->groups)),
+            ...$this->searchColumns,
+        ]));
     }
 
     /**
@@ -173,6 +213,10 @@ final class Table
         [$visible, $hidden] = collect($columns)->keyBy('key')->partition(fn (Column $column): bool => $column->isVisible());
         [$exportOnly, $shown] = $visible->partition(fn (Column $column): bool => $column->isExportOnly);
 
+        foreach ($shown as $column) {
+            $this->needsQuery($column->isEditable && ! $column->savesWithCallback(), "Editing the column \"{$column->key}\" without a callback", 'Save the value yourself with editable(using: ...).');
+        }
+
         $this->columns = $shown->all();
         $this->exportOnlyColumns = $exportOnly->all();
 
@@ -190,6 +234,10 @@ final class Table
     {
         $this->filters = collect($filters)->filter(fn (Filter $filter): bool => $filter->isVisible())->keyBy('key')->all();
 
+        foreach ($this->filters as $filter) {
+            $this->needsQuery($filter->type === 'relation', "The relation() of the filter \"{$filter->key}\"", 'Give the rows a column with the related value and filter on that.');
+        }
+
         return $this;
     }
 
@@ -203,6 +251,10 @@ final class Table
             ->keyBy('key')
             ->all();
         $this->defaultSort = $this->defaultSort ?: (string) array_key_first($this->sorts);
+
+        foreach ($this->sorts as $sort) {
+            $this->needsQuery($sort->usesRelation(), "The relation() of the sort \"{$sort->key}\"", 'Give the rows a column with the related value and sort by that.');
+        }
 
         return $this;
     }
@@ -223,6 +275,10 @@ final class Table
     public function groups(array $groups): self
     {
         $this->groups = collect($groups)->keyBy('key')->all();
+
+        foreach ($this->groups as $group) {
+            $this->needsQuery($group->usesRelation(), "The orderByRelation() of the group \"{$group->key}\"", 'Give the rows a column with the related value and group by that.');
+        }
 
         return $this;
     }
@@ -362,6 +418,10 @@ final class Table
      */
     public function searchable(array $columns, ?string $placeholder = null): self
     {
+        foreach ($columns as $column) {
+            $this->needsQuery(str_contains($column, '.'), "Searching the related \"{$column}\"", 'Give the rows a column with the related value and search that.');
+        }
+
         $this->searchColumns = $columns;
         $this->searchPlaceholder = $placeholder ?? $this->searchPlaceholder;
 
@@ -451,7 +511,9 @@ final class Table
      */
     public function withTrash(?Closure $forceDelete = null): self
     {
-        $model = $this->query->getModel();
+        $this->needsQuery(true, 'withTrash()', 'Use a filter or a toggle on a column of the rows.');
+
+        $model = $this->query()->getModel();
 
         if (! method_exists($model, 'getDeletedAtColumn')) {
             throw new LogicException('withTrash() needs a model that uses the SoftDeletes trait, and '.$model::class.' does not.');
@@ -759,7 +821,7 @@ final class Table
      */
     public function query(): Builder
     {
-        return $this->query->clone();
+        return $this->source instanceof RowSource ? $this->source->query($this->columnNames()) : $this->source->clone();
     }
 
     /**
@@ -856,7 +918,8 @@ final class Table
     }
 
     /**
-     * Order the query by a known sort, falling back to the default one.
+     * Order the query by a known sort, falling back to the default one. Given rows that are not
+     * sorted, or that a sort leaves equal, keep the order they were given in.
      *
      * @param  Builder<covariant Model>  $query
      */
@@ -866,6 +929,12 @@ final class Table
         $direction = $direction === 'asc' ? 'asc' : 'desc';
 
         $sort?->apply($query, $direction);
+
+        if ($this->hasRows()) {
+            $query->orderBy('_rowid_');
+
+            return;
+        }
 
         $query->orderBy($query->getModel()->getQualifiedKeyName(), $direction);
     }
