@@ -6,6 +6,8 @@ From 1.0 on the package follows [semantic versioning](https://semver.org): a pat
 
 ## Unreleased
 
+## 1.15.0 - 2026-12-23
+
 ### Added
 
 - `Table::make()` takes rows of your own instead of a query: an array, a collection, or a closure that returns one. Search, filters, sorts, groups, summaries, views, selections and the export work on them. `recordKey` names the column that identifies a row, `id` by default. See "Rows instead of a query" in the README.
